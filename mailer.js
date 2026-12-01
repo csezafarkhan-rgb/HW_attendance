@@ -1433,6 +1433,15 @@ function decisionEmail(o) {
 /* The whole month, rather than the day: the record as a picture and the same
    thing as a workbook to open in Excel. The daily message answers "who is in
    today"; this one is what gets sent on to somebody who wants the month. */
+/* A word about what each sheet holds, keyed by the name on its tab. Only the
+   three the workbook builds are described; anything else gets its name, a
+   plain page icon and no description, because a wrong description is worse
+   than none. */
+const SHEET_SAID = {
+  'all employees': ['\uD83D\uDCCA', 'Every day of the month, everybody side by side'],
+  'performance':   ['\uD83D\uDCC8', 'Hours met, lateness and the month\u2019s score per person'],
+  'leave record':  ['\uD83D\uDCC5', 'What was taken, what it was charged to, and what is left']
+};
 function monthEmail(o) {
   const words = DEFAULT_TEXT.month;
   const say = { month: o.monthLabel || '', org: o.orgName || 'Attendance',
@@ -1445,9 +1454,19 @@ function monthEmail(o) {
   }
   /* What is in the file, stated before the picture, so it reads even where
      images are turned off. */
+  const people = (o.people || []).filter(p => p && p.name);
   const facts = [];
   if (o.monthLabel) facts.push(['Month', o.monthLabel]);
-  if (o.shown != null) facts.push(['Employees', String(o.shown) + (o.hidden ? (' of ' + (o.shown + o.hidden)) : '')]);
+  /* The head count, only where the names themselves are not below. It said
+     "10 of 12" on a card, which tells a reader how many people are in the file
+     and nothing about which ones - and the question actually asked of a
+     monthly report is whether a particular person is in it. Where the list is
+     named the card is the same fact twice, and the heading over the list says
+     it better. Where no list was passed the card is the only place the count
+     appears at all, so it stays. */
+  if (o.shown != null && !people.length) {
+    facts.push(['Employees', String(o.shown) + (o.hidden ? (' of ' + (o.shown + o.hidden)) : '')]);
+  }
   if (o.days != null) facts.push(['Days', String(o.days)]);
   if (facts.length) {
     body.push('<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;table-layout:fixed;margin:0 0 14px;">'
@@ -1463,34 +1482,85 @@ function monthEmail(o) {
      message, and the workbook says the same thing properly - it is the point of
      this message, not an extra. */
   if (o.fileName) {
+    /* Which sheets are in it, by the names on their tabs, each on a line of
+       its own with a word about what it holds.
+
+       It used to be one sentence - 'three sheets: All employees, Performance
+       and Leave record' - which names them but leaves somebody to guess which
+       one answers their question. The names still come from the file itself:
+       the leave ledger and the performance reckoning are each built in a try
+       of their own and can be left out, so neither the number nor the names
+       are fixed, and a sheet this does not recognise gets its name and no
+       description rather than a confident wrong one.
+
+       Nothing passed at all, it falls back to the old sentence: a caller that
+       does not say what is in the file cannot have it named. */
+    const names = (o.sheetNames || []).map(n => String(n || '').trim()).filter(Boolean);
+    const said = names.length === 1 ? 'one sheet'
+      : names.length === 2 ? 'two sheets'
+      : names.length === 3 ? 'three sheets'
+      : (names.length + ' sheets');
     body.push('<div style="border:1px solid ' + LINE + ';border-left:3px solid ' + BLUE + ';border-radius:10px;'
-      + 'padding:11px 13px;margin:0 0 10px;font-size:12.5px;line-height:1.5;">'
-      /* Which sheets are in it, by the names on their tabs.
-
-         This used to describe them instead - 'one sheet with everybody side
-         by side, and one saying how they did' - which was a sentence about
-         two sheets in a workbook that carries three, and said none of the
-         names somebody would be looking for once they opened it. The leave
-         ledger and the performance reckoning are each built in a try of
-         their own and can be left out, so the number is not fixed either.
-
-         Nothing passed, it falls back to the old sentence: a caller that
-         does not say what is in the file cannot have it named. */
-      + '<b>' + esc(o.fileName) + '</b> is attached'
-      + (function () {
-          const names = (o.sheetNames || []).map(n => String(n || '').trim()).filter(Boolean);
-          if (!names.length) {
-            return ' \u2014 one sheet with everybody side by side, and one saying how '
-                 + 'they did over the month.';
-          }
-          const count = names.length === 1 ? 'one sheet'
-            : names.length === 2 ? 'two sheets'
-            : names.length === 3 ? 'three sheets'
-            : (names.length + ' sheets');
-          const said = names.length === 1 ? esc(names[0])
-            : esc(names.slice(0, -1).join(', ')) + ' and ' + esc(names[names.length - 1]);
-          return ' \u2014 ' + count + ': ' + said + '.';
-        })()
+      + 'padding:' + (names.length ? '13px 15px' : '11px 13px') + ';margin:0 0 10px;'
+      + 'font-size:12.5px;line-height:1.5;">'
+      + (names.length
+          ? ('<div style="color:' + INK + ';margin:0 0 9px;"><b>' + esc(o.fileName)
+             + '</b> is attached \u2014 ' + said + ':</div>'
+             + '<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;">'
+             + names.map(function (n) {
+                 const d = SHEET_SAID[n.toLowerCase()] || ['\uD83D\uDCC4', ''];
+                 return '<tr>'
+                   + '<td valign="top" width="26" style="padding:4px 0;font-size:15px;line-height:1.3;">'
+                   +   d[0] + '</td>'
+                   + '<td valign="top" style="padding:4px 0;font-size:12.5px;line-height:1.45;">'
+                   +   '<b>' + esc(n) + '</b>'
+                   +   (d[1] ? ('<br><span style="color:' + SOFT + ';">' + esc(d[1]) + '</span>') : '')
+                   + '</td></tr>';
+               }).join('')
+             + '</table>')
+          : ('<b>' + esc(o.fileName) + '</b> is attached \u2014 one sheet with everybody side '
+             + 'by side, and one saying how they did over the month.'))
+      + '</div>');
+  }
+  /* And who the month is about. Two columns, because a list read down a column
+     is scanned for a name and a paragraph of them has to be read. */
+  if (people.length) {
+    const half = Math.ceil(people.length / 2);
+    const column = list => '<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;">'
+      + list.map(function (p) {
+          return '<tr><td style="padding:3px 0;font-size:12.5px;color:' + INK + ';">' + esc(p.name) + '</td>'
+            + (p.shift
+                ? ('<td align="right" style="padding:3px 0;font-size:11px;color:' + SOFT + ';'
+                   + 'font-family:Consolas,Menlo,monospace;white-space:nowrap;">' + esc(p.shift) + '</td>')
+                : '<td></td>')
+            + '</tr>';
+        }).join('')
+      + '</table>';
+    /* Capped on the way in, so say what is missing rather than letting the
+       list quietly stop short. */
+    const total = (o.shown != null && o.shown > people.length) ? o.shown : people.length;
+    const over = total - people.length;
+    const rest = [];
+    if (over > 0) rest.push(over + ' more ' + (over === 1 ? 'is' : 'are') + ' in the file, not named here.');
+    if (o.hidden) rest.push(o.hidden + ' more ' + (o.hidden === 1 ? 'is' : 'are')
+      + ' on the books and ' + (o.hidden === 1 ? 'was' : 'were') + ' not shown this month.');
+    body.push('<div style="border:1px solid ' + LINE + ';border-radius:10px;padding:13px 15px;margin:0 0 10px;">'
+      + '<div style="font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;'
+      +   'color:' + SOFT + ';margin:0 0 9px;">'
+      +   (people.length === 1 ? 'The one person in this month'
+                              : ('The ' + people.length + ' people in this month'))
+      + '</div>'
+      + '<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;table-layout:fixed;">'
+      + '<tr><td valign="top" width="50%" style="padding-right:10px;">' + column(people.slice(0, half)) + '</td>'
+      + (people.length > half
+          ? ('<td valign="top" width="50%" style="padding-left:10px;border-left:1px solid ' + LINE + ';">'
+             + column(people.slice(half)) + '</td>')
+          : '<td width="50%"></td>')
+      + '</tr></table>'
+      + (rest.length
+          ? ('<div style="font-size:11.5px;color:' + SOFT + ';margin-top:10px;padding-top:9px;'
+             + 'border-top:1px solid ' + LINE + ';">' + esc(rest.join(' ')) + '</div>')
+          : '')
       + '</div>');
   }
   const footer = fillText(o.footer || words.footer, say);

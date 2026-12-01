@@ -14326,6 +14326,18 @@ function buildExcelBackup(){
            not reckon one of them has a workbook with fewer tabs - and should
            say so rather than promising what is not there. */
         if(sheets) facts.sheetNames = sheets.map(function(sh){ return sh.name; });
+        /* And who the month is about, by name. The count was a figure on a
+           card - "10 of 12" - which tells somebody reading the message how
+           many people are in the file and nothing about which ones, and the
+           question that actually gets asked of a monthly report is whether a
+           particular person is in it.
+
+           On the shift the grid's own header shows for this month, which is
+           the slot in force over it rather than whatever is set today:
+           somebody moved in October was on something else in September. */
+        facts.people = emps.map(function(e){
+          return { name: e.name, shift: getShift(e.name, dates[0] || '') };
+        });
         if(sheets) book = buildStyledXlsxMulti(sheets);
       }catch(e){
         console.error('the workbook could not be built', e);

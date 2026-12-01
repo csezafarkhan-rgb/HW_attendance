@@ -3253,6 +3253,10 @@ async function sendDailyEmail(orgId, day, opts) {
    it. Goes to the Attendance tab's people: it is the same record, over a
    longer window. */
 const MONTH_XLSX_MAX = 18 * 1024 * 1024;        // base64, before Resend's own limit
+/* How many people the message names before it stops naming them and says how
+   many are left. Twelve fit comfortably; a list of two hundred is not a
+   message, it is the file all over again. */
+const MONTH_PEOPLE_MAX = 60;
 async function sendMonthEmail(orgId, opts) {
   opts = opts || {};
   if (!mailer.ready()) return { ok: false, error: 'email is not configured' };
@@ -3283,6 +3287,11 @@ async function sendMonthEmail(orgId, opts) {
     days: Number.isFinite(opts.days) ? opts.days : null,
     subject: settings.month.subject, intro: settings.month.intro, footer: settings.month.footer,
     fileName: fileSent, siteUrl: mailer.baseUrl(),
+    people: Array.isArray(opts.people)
+      ? opts.people.slice(0, MONTH_PEOPLE_MAX).map(p => ({
+          name: clip(p && p.name, 80), shift: clip(p && p.shift, 40)
+        })).filter(p => p.name)
+      : null,
     /* Named only where the file is actually going: a message that says
        what is in the attachment, with no attachment, is a message
        describing something nobody was sent. */
@@ -5431,6 +5440,11 @@ app.post('/api/mail/month', requireRole('admin'), bigJson, async (req, res) => {
        which sheets went in, and which were left out when one of them could
        not be reckoned. */
     sheetNames: Array.isArray(body.sheetNames) ? body.sheetNames : null,
+    /* And the people the month is about, named by the page that drew them -
+       the same list, on the same shifts, that the grid above the figures
+       shows. Clipped and capped here rather than trusted: it is written into
+       a message that goes out of the building. */
+    people: Array.isArray(body.people) ? body.people : null,
     monthLabel: body.monthLabel, slug: body.slug,
     shown: Number(body.shown), hidden: Number(body.hidden), days: Number(body.days),
     preview: !!body.preview

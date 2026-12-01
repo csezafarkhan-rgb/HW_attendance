@@ -34,24 +34,34 @@ const said = names => {
     shown: 10, hidden: 2, days: 31, intro: '', footer: '',
     fileName: 'Attendance_Grid_2026-10.xlsx', sheetNames: names
   }).html);
-  return t.slice(t.indexOf('Attendance_Grid'), t.indexOf('Attendance_Grid') + 160);
+  /* Long enough to hold the rows: each sheet is a line with a word about what
+     it holds now, not a name in a comma list. */
+  return t.slice(t.indexOf('Attendance_Grid'), t.indexOf('Attendance_Grid') + 460);
 };
 
 /* ---- the names, and the right number of them ---- */
+/* Each sheet is a line of its own now, with a word about what it holds, so the
+   names are no longer run together in a sentence - but the count in front of
+   them still has to match what was actually put in the file. */
+const names = (list, want) => {
+  const t = said(list);
+  return new RegExp('is attached \u2014 ' + want + ':').test(t)
+    && list.filter(Boolean).map(x => String(x).trim()).filter(Boolean).every(n => t.indexOf(n) > -1);
+};
 check('all three are named',
-  /three sheets: All employees, Performance and Leave record\./
-    .test(said(['All employees', 'Performance', 'Leave record'])),
+  names(['All employees', 'Performance', 'Leave record'], 'three sheets'),
   said(['All employees', 'Performance', 'Leave record']));
 check('two are two, not three',
-  /two sheets: All employees and Performance\./.test(said(['All employees', 'Performance'])),
+  names(['All employees', 'Performance'], 'two sheets')
+    && said(['All employees', 'Performance']).indexOf('Leave record') === -1,
   said(['All employees', 'Performance']));
 check('one is a sheet, not sheets',
-  /one sheet: All employees\./.test(said(['All employees'])), said(['All employees']));
+  names(['All employees'], 'one sheet'), said(['All employees']));
 check('and past three it still counts them',
-  /4 sheets: A, B, C and D\./.test(said(['A', 'B', 'C', 'D'])), said(['A', 'B', 'C', 'D']));
+  names(['A', 'B', 'C', 'D'], '4 sheets'), said(['A', 'B', 'C', 'D']));
 /* Blank and missing names are not sheets. */
 check('an empty name is not counted',
-  /two sheets: A and B\./.test(said(['A', '', '  ', 'B'])), said(['A', '', '  ', 'B']));
+  names(['A', '', '  ', 'B'], 'two sheets'), said(['A', '', '  ', 'B']));
 /* A caller that says nothing about the file cannot have it named, so the
    words it had before stand rather than a sentence with a hole in it. */
 check('nothing passed falls back to the words it had',
