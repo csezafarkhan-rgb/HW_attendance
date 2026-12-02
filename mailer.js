@@ -364,6 +364,16 @@ const DEFAULT_TEXT = {
       + 'you \u2014 it is already on the record, and it is that one day only.',
     footer: 'Best regards,\n{org}'
   },
+  /* A day spent out of the building. The same arrangement again: it is on the
+     record the moment it is made, and what the office wants to see here is
+     where somebody went and that the day still counts as worked. */
+  visitMark: {
+    subject: 'Out on a visit \u00b7 {who} \u00b7 {date}',
+    intro: 'Hello,\n\nSomebody has marked themselves out on a visit for a day. Nothing is '
+      + 'being asked of you \u2014 it is already on the record, and the day is credited as a '
+      + 'working day.',
+    footer: 'Best regards,\n{org}'
+  },
   /* And the third of them: part of a day taken rather than asked for. The
      same arrangement again, and again a different message - what the office
      wants to see here is how much of the day went and off whose leave. */
@@ -1802,6 +1812,55 @@ function shiftEmail(o) {
   };
 }
 
+/* Somebody has marked a day as spent out on a visit.
+
+   The same bargain as the hours above: a visit is theirs to say, it counts the
+   moment it is said, and nobody is being asked to agree to it. It was the one
+   self-made mark nobody was told about at all - the day turned green on the
+   grid and the office found out by looking. What this has to carry that the
+   shift message does not is where they went, and that the day is credited
+   rather than taken off. */
+function visitEmail(o) {
+  const items = (o.items || []).filter(Boolean);
+  if (!items.length) return null;
+  const one = items.length === 1;
+  const say = { n: String(items.length), org: o.orgName || 'Attendance',
+                who: namesIn(items), date: fmtDay(items[0].day) };
+  const body = [];
+  const written = fillText(o.intro, say).trim();
+  body.push('<div style="margin:0 0 14px;font-size:13.5px;line-height:1.55;">'
+    + (written
+        ? esc(written).replace(/\n/g, '<br>')
+        : ((one ? 'Somebody has marked themselves out on a visit for a day.'
+                : (items.length + ' people have marked themselves out on a visit.'))
+           + '<br><span style="color:' + SOFT + ';">Already on the record \u2014 nothing is being '
+           + 'asked of you. The day is credited as a working day.</span>'))
+    + '</div>');
+  items.forEach(function (it) {
+    body.push('<div style="padding:10px 12px;margin-bottom:8px;border:1px solid ' + LINE + ';border-radius:10px;">'
+      + '<div style="font-size:13.5px;"><b>' + esc(it.name) + '</b>'
+      + '<span style="color:' + SOFT + ';"> \u00b7 ' + esc(fmtDay(it.day)) + '</span></div>'
+      + '<div style="font-size:13px;margin-top:6px;">'
+      + (it.detail ? ('<b>' + esc(it.detail) + '</b>') : '<b>out on a visit</b>')
+      + '<span style="color:' + SOFT + ';"> \u2014 out of the building, the day credited as '
+      + 'worked</span></div>'
+      + saidBand(it.reason)
+      + '</div>');
+  });
+  if (o.siteUrl) body.push('<div style="margin-top:14px;">' + button(o.siteUrl, 'Open the dashboard', 'plain') + '</div>');
+  const foot = fillText(o.footer, say).trim();
+  if (foot) body.push('<div style="margin-top:14px;font-size:12.5px;color:' + SOFT
+    + ';line-height:1.6;">' + esc(foot).replace(/\n/g, '<br>') + '</div>');
+  const subject = fillText(o.subject, say).trim();
+  return {
+    subject: subject || (one
+      ? ('Out on a visit \u00b7 ' + items[0].name + ' \u00b7 ' + fmtDay(items[0].day))
+      : ('Out on a visit \u00b7 ' + items.length + ' days')),
+    html: layout(o.orgName || 'Attendance', one ? 'A day out on a visit' : 'Days out on a visit',
+                 body, undefined, o.mark)
+  };
+}
+
 /* Somebody has taken a short leave or a half day out of their own working day.
 
    These two used to go the way all leave goes: asked for, waited on, decided.
@@ -1879,7 +1938,7 @@ module.exports = {
   signAction, verifyAction, actionToken, ACTION_DAYS,
   esc, stripHtml, layout, button, kindName, dateRange, fmtDay, testRecipient,
   dailyEmail, monthEmail, leaveEmail, tasksEmail, holidayEmail, decisionEmail, requestEmail, excusedEmail,
-  remindEmail, shiftEmail, partDayEmail, leaveRecordBlock, requestCard, confirmPage, resultPage, clock, minsSaid,
+  remindEmail, shiftEmail, visitEmail, partDayEmail, leaveRecordBlock, requestCard, confirmPage, resultPage, clock, minsSaid,
   passwordEmail, passwordPage,
   DEFAULT_TEXT, fillText
 };

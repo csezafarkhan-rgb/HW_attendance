@@ -139,6 +139,8 @@ const EVERY = {
     items: [{ name: 'A', day: D, note: 'meeting with carson' }] }).html,
   'a shift somebody set': () => mailer.shiftEmail({ orgName: 'O', intro: '', footer: '',
     items: [{ name: 'A', day: D, from: '9:30-6:30', to: '11-8', note: 'school run' }] }).html,
+  'a day out on a visit': () => mailer.visitEmail({ orgName: 'O', intro: '', footer: '',
+    items: [{ name: 'A', day: D, detail: 'Factory', reason: 'the new loom line' }] }).html,
   'part of a day taken': () => mailer.partDayEmail({ orgName: 'O', intro: '', footer: '',
     items: [{ name: 'A', day: D, kindName: 'Half day', qty: 'half a day', half: 'PM',
               leave: 'CL', note: 'dentist' }] }).html,
@@ -163,8 +165,12 @@ check('nor a note that is not there at all', !banded(nothing(undefined)), null);
 const MAILER = fs.readFileSync(path.join(REPO, 'mailer.js'), 'utf8');
 check('there is one definition of it',
   (MAILER.match(/function saidBand\(/g) || []).length === 1, null);
+/* One more than there were: a day marked out on a visit carries whatever the
+   person wrote about where they went, and asks the same function for it. The
+   count is the point - a message that drew its own band would pass every other
+   check in this file. */
 check('and every message asks that one for it',
-  (MAILER.match(/saidBand\(/g) || []).length === 7, (MAILER.match(/saidBand\(/g) || []).length);
+  (MAILER.match(/saidBand\(/g) || []).length === 8, (MAILER.match(/saidBand\(/g) || []).length);
 check('the tint is written down once, not six times',
   (MAILER.match(/background:#FFF7DF;border-left:3px solid #E8B931/g) || []).length === 1, null);
 /* A holiday note is the office describing a day rather than somebody

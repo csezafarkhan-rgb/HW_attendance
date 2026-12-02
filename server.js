@@ -616,6 +616,35 @@ function newlyOwnShifts(beforeText, afterText, name) {
   });
   return out;
 }
+/* The visits somebody has just put on their own days. A mark that was already
+   there is not news, and one taken off is not either - the grid shows the day
+   went back to normal, and a message saying a visit was removed is a message
+   about nothing having happened. */
+function newlyOwnVisits(beforeText, afterText, name) {
+  const asMap = t => {
+    const v = parseJson(t);
+    return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+  };
+  const was = asMap(beforeText), now = asMap(afterText), out = [];
+  Object.keys(now).forEach(k => {
+    const i = String(k).lastIndexOf('|');
+    if (i < 1 || String(k).slice(0, i) !== name) return;
+    const day = String(k).slice(i + 1);
+    if (!DAY_RE.test(day)) return;
+    const after = now[k], before = was[k];
+    if (!after || typeof after !== 'object' || after.cat !== 'VISIT') return;
+    /* Theirs, not the office's: an admin marking somebody out is a different
+       thing and is not told as though the person said it. */
+    if (after.by !== 'self') return;
+    const same = before && typeof before === 'object' && before.cat === 'VISIT'
+      && String(before.detail || '') === String(after.detail || '')
+      && String(before.reason || '') === String(after.reason || '');
+    if (same) return;
+    out.push({ empName: name, day, detail: String(after.detail || ''),
+               reason: String(after.reason || '') });
+  });
+  return out;
+}
 const EXCUSE_MAX = 300;
 function mergeEmployeeExcuses(storedValue, incomingValue, name, shift, backDays) {
   const incoming = parseJson(incomingValue);
@@ -1475,6 +1504,7 @@ app.put('/api/kv/:key', requireAuth, async (req, res) => {
   let version = null;
   let requestsBefore = null;                 // for the email about a new request
   let excusesBefore = null, shiftsBefore = null;                  // and the one about a late arrival answered for
+  let visitsBefore = null;                   // and the one about a day spent out of the building
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -1515,6 +1545,7 @@ app.put('/api/kv/:key', requireAuth, async (req, res) => {
         const mark = await client.query(
           "SELECT value FROM kv WHERE org_id = $1 AND key = 'selfMark' AND user_id IS NULL",
           [req.session.orgId]);
+        visitsBefore = row ? row.value : '{}';
         const merged = mergeEmployeeVisit(row ? row.value : '{}', value,
                                           (req.user && req.user.name) || '',
                                           mark.rows[0] ? mark.rows[0].value : '{}', empShift);
@@ -1624,6 +1655,14 @@ app.put('/api/kv/:key', requireAuth, async (req, res) => {
   if (shared && key === 'dayShifts' && shiftsBefore !== null) {
     const moved = newlyOwnShifts(shiftsBefore, value, (req.user && req.user.name) || '');
     if (moved.length) notifyShiftChange(req.session.orgId, moved.slice(0, 10));
+  }
+  /* And somebody out of the building for the day. The last of the self-made
+     marks that nobody was told about: the day turned green on the grid and the
+     office found out by looking at it. Captured in the employee branch above,
+     so it is their own mark by construction. */
+  if (shared && key === 'overrides' && visitsBefore !== null) {
+    const out = newlyOwnVisits(visitsBefore, value, (req.user && req.user.name) || '');
+    if (out.length) notifyVisitMark(req.session.orgId, out.slice(0, 10));
   }
   /* And a day marked as leave straight on the grid, which is the same news
      arriving by another door. */
@@ -2412,7 +2451,8 @@ const MAIL_DEFAULTS = {
      are used instead; with neither, nothing is sent rather than the news going
      somewhere nobody chose. */
   excused: { final: true, to: [], cc: [], subject: '', intro: '', footer: '',
-             shift: { subject: '', intro: '', footer: '' } }
+             shift: { subject: '', intro: '', footer: '' },
+             visit: { subject: '', intro: '', footer: '' } }
 };
 const NO_ADDRESS = 'No admin account has an email address on it. Add one in Users, or type an address in the box below.';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -2513,6 +2553,14 @@ async function mailSettings(orgId) {
       const sh = isPlainObject(ex.shift) ? ex.shift : {};
       return { subject: clip(sh.subject, 200), intro: clip(sh.intro, 2000), footer: clip(sh.footer, 2000) };
     })(),
+    /* And a day spent out of the building, which is the same kind of news
+       again and reads as something else entirely: where they went, and that
+       the day still counts. The same addresses as the two above - it is the
+       same person saying something about their own day. */
+    visit: (function () {
+      const vs = isPlainObject(ex.visit) ? ex.visit : {};
+      return { subject: clip(vs.subject, 200), intro: clip(vs.intro, 2000), footer: clip(vs.footer, 2000) };
+    })(),
     /* And a third: a short leave or a half day somebody took for themselves.
        Same reason the shift words are kept apart - it is a different piece of
        news, and the office wanted each to read as what it is.
@@ -2576,6 +2624,7 @@ async function mailSettings(orgId) {
   s.tasks.footer = theirs(s.tasks.footer);
   s.excused.footer = theirs(s.excused.footer);
   s.excused.shift.footer = theirs(s.excused.shift.footer);
+  s.excused.visit.footer = theirs(s.excused.visit.footer);
   s.excused.part.footer = theirs(s.excused.part.footer);
   s.remind.footer = theirs(s.remind.footer);
   s.punch.footer = theirs(s.punch.footer);
@@ -4420,6 +4469,38 @@ async function notifyShiftChange(orgId, moves) {
   }
 }
 
+/* Somebody has marked a day as spent out on a visit. The same people hear
+   about it as hear about an excused late mark or a day whose hours moved - it
+   is the same kind of news, made by the same person about their own day - and
+   the words are kept apart because what matters here is where they went. */
+async function notifyVisitMark(orgId, visits) {
+  try {
+    if (!mailer.ready() || !visits || !visits.length) return;
+    const settings = await mailSettings(orgId);
+    const { to, cc } = await selfMarkedAudience(orgId, settings, visits.map(v => v.empName));
+    if (!to.length) return;
+    const kv = await sharedKeys(orgId, ['companyInfo', 'empNames']);
+    const shownNames = parseJson(kv.empNames) || {};
+    const words = (settings.excused.visit || {});
+    const items = visits.map(v => ({
+      name: shownNames[v.empName] || v.empName,
+      day: v.day, detail: v.detail, reason: v.reason
+    }));
+    cc.push.apply(cc, await ownersOf(orgId, visits.map(v => v.empName), to, cc));
+    const mail = mailer.visitEmail({
+      mark: await markUrlFor(orgId),
+      orgName: orgNameOf(kv.companyInfo), items, siteUrl: mailer.baseUrl(),
+      subject: words.subject, intro: words.intro, footer: words.footer
+    });
+    if (!mail) return;
+    const msg = { to, cc, subject: mail.subject, html: mail.html };
+    const sent = await mailer.send(msg);
+    await logMail(orgId, 'visit', msg, sent);
+  } catch (e) {
+    console.error('the visit stands but its message failed:', e && e.message);
+  }
+}
+
 /* Whoever the office has named to look at leave before the management do.
 
    Read out of the office's own routing rather than written down here. Two
@@ -5111,13 +5192,14 @@ app.post('/api/mail/leave-sample', requireRole('admin'), async (req, res) => {
   const kv = await sharedKeys(orgId, ['companyInfo']);
   const day = new Date(Date.now() + IST_MS).toISOString().slice(0, 10);
 
-  /* The other three messages somebody's own day can produce, all off the one
-     tab: a late arrival answered for, the hours they set for today, and a
-     part of the day taken.
+  /* The other messages somebody's own day can produce, all off the one tab: a
+     late arrival answered for, the hours they set for today, a day out on a
+     visit, and a part of the day taken.
 
-     Three settings on that card, so three messages to read. It showed only
-     the third, which is the one with addresses of its own - so the two that
-     follow the Leave tab could not be looked at before somebody was late.
+     One setting on that card per message, so one message each to read. It
+     showed only the part day, which is the one with addresses of its own - so
+     the others, which follow the Leave tab, could not be looked at before
+     somebody was actually late.
 
      Each is built the way the thing that really sends it builds it, audience
      and all, out of the same two functions those senders use. A preview that
@@ -5214,6 +5296,13 @@ app.post('/api/mail/leave-sample', requireRole('admin'), async (req, res) => {
       subject: sh.subject, intro: sh.intro, footer: sh.footer,
       items: [{ name: name, day: day, from: '9:30-6:30', to: '11:00-8:00',
                 note: sampleNote }]
+    }));
+    const vs = words.visit || {};
+    add(selfAud, mailer.visitEmail({
+      mark: await markUrlFor(orgId),
+      orgName: orgNameOf(kv.companyInfo), siteUrl: mailer.baseUrl(),
+      subject: vs.subject, intro: vs.intro, footer: vs.footer,
+      items: [{ name: name, day: day, detail: 'Factory', reason: sampleNote }]
     }));
     const pt = words.part || {};
     add(await partTakenAudience(orgId, settings, [name]), mailer.partDayEmail({

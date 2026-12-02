@@ -13485,6 +13485,7 @@ function buildExcelBackup(){
     W.tasks = W.tasks || {};
     W.excused = W.excused || {};
     W.shiftChange = W.shiftChange || {};
+    W.visitMark = W.visitMark || {};
     W.partDay = W.partDay || {};
     var text = function(saved, fallback){ return (saved && String(saved).trim()) ? saved : (fallback || ''); };
     var shown = visibleEmployees().length, all = EMPLOYEES.length;
@@ -13569,12 +13570,13 @@ function buildExcelBackup(){
       + '</div>'
       /* ---- a late day answered for ---- */
       + '<div data-em-pane="lt" style="display:none;">'
-      + '<div class="em-note" style="padding-top:2px;">Three things somebody can put on their '
+      + '<div class="em-note" style="padding-top:2px;">Four things somebody can put on their '
       +   'own day without being asked: a late arrival answered for, the hours they are working '
-      +   'today, and part of the day taken off. All three count the moment they are made, and '
-      +   'each is told in its own words — with whoever made the mark copied in, so nobody is '
-      +   'told about somebody’s own day behind their back. The first two go to the same '
-      +   'people; a part day taken is leave, so it has addresses of its own below.</div>'
+      +   'today, a day spent out on a visit, and part of the day taken off. All four count the '
+      +   'moment they are made, and each is told in its own words — with whoever made the '
+      +   'mark copied in, so nobody is told about somebody’s own day behind their back. The '
+      +   'first three go to the same people; a part day taken is leave, so it has addresses of '
+      +   'its own below.</div>'
       + (function(){
           var ex = s.excused || {}, fin = ex.final !== false;
           /* Who gives the final word on leave, as that pane has it now. Shown
@@ -13636,7 +13638,25 @@ function buildExcelBackup(){
                   + '<div class="em-row"><textarea id="emShFooter" rows="2">'
                   +   mailEscape(text(sh.footer, D.footer)) + '</textarea></div>';
               })()
-            /* The third, and the only one of the three with addresses of its
+            /* The third: a day spent out of the building. It was the one
+               self-made mark nobody was told about at all - the day turned
+               green on the grid and the office found out by looking. */
+            + (function(){
+                var vs = ex.visit || {}, D = W.visitMark || {};
+                return '<div class="em-lab" style="margin-top:14px;padding-top:11px;'
+                  +   'border-top:1px solid var(--line);">When somebody marks a day out on a visit '
+                  +   '<span>the same people again, and where they went</span></div>'
+                  + '<div class="em-lab">Subject <span>{who} {date} {n} {org}</span></div>'
+                  + '<div class="em-row"><input type="text" id="emVsSubject" value="'
+                  +   mailEscape(text(vs.subject, D.subject)) + '"></div>'
+                  + '<div class="em-lab">Message at the top</div>'
+                  + '<div class="em-row"><textarea id="emVsIntro" rows="3">'
+                  +   mailEscape(text(vs.intro, D.intro)) + '</textarea></div>'
+                  + '<div class="em-lab">Note at the foot</div>'
+                  + '<div class="em-row"><textarea id="emVsFooter" rows="2">'
+                  +   mailEscape(text(vs.footer, D.footer)) + '</textarea></div>';
+              })()
+            /* The fourth, and the only one of them with addresses of its
                own. Who should hear that somebody has taken leave is not the
                same question as who should hear they came in late, so these
                are typed rather than worked out. */
@@ -14512,6 +14532,9 @@ function buildExcelBackup(){
                    shift: { subject: document.getElementById('emShSubject').value.trim(),
                             intro: document.getElementById('emShIntro').value,
                             footer: document.getElementById('emShFooter').value },
+                   visit: { subject: document.getElementById('emVsSubject').value.trim(),
+                            intro: document.getElementById('emVsIntro').value,
+                            footer: document.getElementById('emVsFooter').value },
                    part: { to: list('emPtTo'), cc: list('emPtCc'),
                            subject: document.getElementById('emPtSubject').value.trim(),
                            intro: document.getElementById('emPtIntro').value,
