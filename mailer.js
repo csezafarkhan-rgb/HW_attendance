@@ -479,8 +479,8 @@ function kindName(t) { return KIND_NAME[t] || String(t || 'Leave'); }
    as often as anywhere else and Word's engine draws little else. */
 function leaveRecordBlock(o) {
   const rec = o && o.record;
-  const away = (o && o.away) || [], waiting = (o && o.alsoWaiting) || [];
-  if (!rec && !away.length && !waiting.length) return '';
+  const away = (o && o.away) || [];
+  if (!rec && !away.length) return '';
   const SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   const FULL = ['January','February','March','April','May','June','July','August',
                 'September','October','November','December'];
@@ -589,8 +589,15 @@ function leaveRecordBlock(o) {
     }
   }
 
-  /* The two things an approver cannot see from the request itself. */
-  if (away.length || waiting.length) {
+  /* The one thing an approver cannot see from the request itself: who else is
+     already off on the day being asked for.
+
+     Their other requests used to be listed under it - "also waiting from them:
+     18 Aug, casual leave - 13 Aug, casual leave" - which is not a thing this
+     decision turns on. Every one of those is its own message with its own two
+     buttons, and naming them here read as a reason to think twice about the
+     one actually being asked, which it is not. */
+  if (away.length) {
     out.push('<div style="margin-top:10px;padding:8px 10px;border-radius:8px;background:#FFF7E8;'
       + 'border:1px solid #F0DCB4;color:#6B4E12;font-size:12.5px;">'
       + (function () {
@@ -614,10 +621,6 @@ function leaveRecordBlock(o) {
                 + (full.length ? '2px' : '0') + ';">' + listOf(part, ' has', ' have')
                 + ' part of that day off.</div>') : '');
         })()
-      + (waiting.length ? ('<div style="font-size:11.5px;margin-top:' + (away.length ? '2px' : '0')
-          + ';">Also waiting from them: '
-          + waiting.map(w => esc(w.dates + ', ' + String(w.kind).toLowerCase())).join(' &middot; ')
-          + '.</div>') : '')
       + '</div>');
   }
   if (rec && o.asOf) {

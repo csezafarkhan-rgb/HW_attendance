@@ -81,8 +81,14 @@ const REC = {
   const html = mailer.leaveRecordBlock(REC);
   check('who else is already off those days',
     /Rahul Mishra is already off then/.test(html));
-  check('and anything else of their own still waiting',
-    /Also waiting from them: 20 Nov 2026, casual leave/.test(html));
+  /* Their other requests used to be listed under it. Each of those is its own
+     message with its own two buttons, and nothing about this decision turns on
+     them - listing them here read as a reason to think twice about the one
+     actually being asked. The fixture still sends the field, because an older
+     caller will: the point is that it now changes nothing. */
+  check('and not a word about their other requests, which are not this decision',
+    html.indexOf('Also waiting from them') === -1
+      && html.indexOf('20 Nov 2026') === -1, null);
   const many = mailer.leaveRecordBlock(Object.assign({}, REC,
     { away: ['A','B','C','D','E','F','G','H'] }));
   check('a long list of them is cut rather than left to run',
@@ -97,6 +103,11 @@ const REC = {
     /Balances as the dashboard had them on 29 Oct/.test(mailer.leaveRecordBlock(REC)));
   check('nothing to say means nothing is drawn',
     mailer.leaveRecordBlock({ record: null, away: [], alsoWaiting: [] }) === '');
+  /* And a request waiting elsewhere is not something to say. It used to be
+     enough on its own to draw the whole amber box. */
+  check('their other requests alone do not draw it either',
+    mailer.leaveRecordBlock({ record: null, away: [],
+      alsoWaiting: [{ dates: '20 Nov 2026', kind: 'Casual leave' }] }) === '');
   /* The arithmetic belongs to the dashboard. Writing it again on the server
      would be two versions of the truth, and one of them quietly wrong. */
   check('the page publishes what it already worked out',

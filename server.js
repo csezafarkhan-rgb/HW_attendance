@@ -3768,19 +3768,16 @@ async function leaveRecordFor(orgId, empName, req) {
         }
       });
     });
-    /* And anything else of their own still waiting, which an approver saying
-       yes to this one should know about. */
-    const alsoWaiting = requests.filter(r => r && r.empName === empName && r.status === 'pending'
-      && (!req || r.id !== req.id) && r.leaveType !== 'PUNCH')
-      .slice(0, 4)
-      .map(r => ({ dates: mailer.dateRange(r.dateFrom, r.dateTo),
-                   kind: mailer.kindName(r.leaveType), raised: String(r.createdAt || '').slice(0, 10) }));
-    if (!mine && !Object.keys(away).length && !alsoWaiting.length) return null;
+    /* Their other requests were gathered here too and listed on the card.
+       They are gone: each is its own message with its own two buttons, and
+       nothing about this decision turns on them. Not gathered rather than
+       gathered and then hidden - a figure nobody shows is a figure nobody
+       checks, and it would have gone on being wrong in private. */
+    if (!mine && !Object.keys(away).length) return null;
     return {
-      record: mine, asOf: snap.at || '', 
+      record: mine, asOf: snap.at || '',
       away: Object.keys(away).map(n => ({ name: shown[n] || n, part: away[n] === true }))
-        .sort((a, b) => a.name.localeCompare(b.name)),
-      alsoWaiting
+        .sort((a, b) => a.name.localeCompare(b.name))
     };
   } catch (e) {
     console.error('leave record for the message failed:', e && e.message);
