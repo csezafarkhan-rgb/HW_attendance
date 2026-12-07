@@ -4776,11 +4776,49 @@ async function applyEmailDecision(p, note, who) {
           const beforeM = await read('manualRecords');
           const man = parseJson(beforeM) || {};
           const key = req.empName + '|' + req.dateFrom;
+          const cur = man[key] || null;
+          /* A day the office entered by hand is the office's, and a correction
+             must not quietly write over it. A day somebody clocked themselves
+             is theirs, and correcting it is the whole reason this request
+             exists - somebody who clocked in and forgot to clock out has a
+             manual entry by definition, so refusing both alike turned away the
+             one case the request is for.
+
+             The panel has read it that way for a while. This did not, so the
+             same approval did two different things depending on which door it
+             came through: pressed on the dashboard it wrote the day, pressed in
+             the email it counted the day as spoken for and left it alone - and
+             the person was told their times were on the record either way. */
+          const ownClock = !!(cur && cur.by === 'self');
           if (locked[req.dateFrom.slice(0, 7)]) skipped++;
-          else if (man[key] && man[key].reqId !== req.id) kept++;
+          else if (cur && cur.reqId !== req.id && !ownClock) kept++;
           else {
-            man[key] = { 'in': req.punchIn || '', out: req.punchOut || '',
-                         st: (req.punchIn || req.punchOut) ? 'PR' : 'AB', reqId: req.id };
+            /* What the request says, then what they clocked, then what the
+               reader saw. The form asks for the half that was missed, so the
+               other half has to come from somewhere - and for a clocked day
+               that is their own mark, which the readers know nothing about. */
+            const had = ownClock ? cur : null;
+            let seen = null;
+            try {
+              const rr = await client.query(
+                'SELECT data FROM records WHERE org_id = $1 AND employee = $2 AND day = $3',
+                [p.org, req.empName, req.dateFrom]);
+              seen = rr.rows[0] ? rr.rows[0].data : null;
+            } catch (e) { /* no reading is not a reason to lose the correction */ }
+            const tin = req.punchIn || (had && had['in']) || (seen && seen['in']) || '';
+            const tout = req.punchOut || (had && had.out) || (seen && seen.out) || '';
+            const next = { 'in': tin, out: tout, st: (tin || tout) ? 'PR' : 'AB', reqId: req.id };
+            /* A corrected day that is still half finished is still theirs to
+               finish: keeping the mark means the clock card offers the other
+               button rather than reading the day as the office's and shutting
+               them out of it. */
+            if (ownClock) {
+              next.by = 'self';
+              next.at = new Date().toISOString();
+              if (cur.inAt) next.inAt = cur.inAt;
+              if (cur.outAt) next.outAt = cur.outAt;
+            }
+            man[key] = next;
             await write('manualRecords', beforeM, JSON.stringify(man));
           }
         } else {
