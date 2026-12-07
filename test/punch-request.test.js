@@ -38,9 +38,25 @@ function check(name, ok, detail) { results.push(ok); console.log((ok ? 'PASS ' :
   vm.runInContext("manualRecords['Ravi|2026-09-11'] = {in:'10:00', out:'19:00', st:'PR'};", ctx);   // typed in by hand
   const req2 = { id: 'req_p2', empName: 'Ravi', dateFrom: '2026-09-11', dateTo: '2026-09-11', leaveType: 'PUNCH', punchIn: '9:30', punchOut: '', status: 'approved' };
   await ctx.applyApprovedRequestToAttendance(req2);
-  check('a manual entry typed by hand is not overwritten', ctx.manualRecords['Ravi|2026-09-11'].in === '10:00' && notices.some(n => /already has a manual entry/.test(n)), ctx.manualRecords['Ravi|2026-09-11']);
-  const kept = await ctx.revertApprovedRequest(req2);
-  check("and undoing the request leaves the hand entry", !!ctx.manualRecords['Ravi|2026-09-11'] && kept === 1, kept);
+  /* An approval lands on the day. Whoever pressed Approve was looking at the
+     times asked for and said yes to them; refusing to write over what was
+     already there meant a correction could be approved, acknowledged to the
+     person as being on their record, and change nothing. */
+  check('a manual entry typed by hand takes the approval',
+    ctx.manualRecords['Ravi|2026-09-11'].in === '9:30'
+      && !notices.some(n => /already has a manual entry/.test(n)),
+    ctx.manualRecords['Ravi|2026-09-11']);
+  check('and what it wrote over is kept beside it',
+    ctx.manualRecords['Ravi|2026-09-11'].was.in === '10:00', ctx.manualRecords['Ravi|2026-09-11']);
+  await ctx.revertApprovedRequest(req2);
+  /* Undoing it has to put the day back as it stood. Emptying it would take an
+     entry nobody asked to remove along with the correction. */
+  check('and undoing the request puts the hand entry back, not nothing',
+    ctx.manualRecords['Ravi|2026-09-11']
+      && ctx.manualRecords['Ravi|2026-09-11'].in === '10:00'
+      && ctx.manualRecords['Ravi|2026-09-11'].out === '19:00'
+      && !ctx.manualRecords['Ravi|2026-09-11'].reqId,
+    ctx.manualRecords['Ravi|2026-09-11']);
 
   /* ---- the order the form asks in ----
      What is being asked for decides what the rest of the form is: a part-day
@@ -94,8 +110,16 @@ function check(name, ok, detail) { results.push(ok); console.log((ok ? 'PASS ' :
 
     const typed = { [KEY]: { in: '09:30', out: '18:00', st: 'PR', by: 'office' } };
     said = run(typed, {}, { id: 'r2', empName: 'Zafar', dateFrom: '2026-10-30', punchIn: '08:00' });
-    check('a day the office entered is still not written over',
-      said.length === 1 && typed[KEY].in === '09:30', { said, got: typed[KEY] });
+    check('a day the office entered takes the approval as well, and says nothing about it',
+      said.length === 0 && typed[KEY].in === '08:00', { said, got: typed[KEY] });
+    check('with the office\u2019s own day put aside rather than lost',
+      typed[KEY].was && typed[KEY].was.in === '09:30' && typed[KEY].was.by === 'office',
+      typed[KEY]);
+    /* Not theirs, so it is not carried forward as theirs: the half the form
+       did not ask about comes from the reader, not from somebody else's
+       entry. */
+    check('and the day is not pretended to be the person\u2019s own',
+      typed[KEY].by === undefined, typed[KEY]);
 
     const none = {};
     run(none, { [KEY]: { in: '09:34', out: '' } },

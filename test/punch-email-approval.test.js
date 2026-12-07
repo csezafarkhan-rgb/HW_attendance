@@ -134,17 +134,28 @@ const REQ = { id: 'req_1796358614853_yfm92n', empName: NAME, dateFrom: DAY, date
       r.man[KEY].by === undefined, r.man[KEY]);
   }
   {
-    /* The guard still guards the thing it was for. */
+    /* Whoever pressed Approve was looking at the times being asked for and
+       said yes to them. Refusing to write over what was there meant a
+       correction could be approved, acknowledged, and change nothing. */
     const office = { [KEY]: { 'in': '10:30', out: '18:00', st: 'PR' } };
     const r = await runServer({ req: REQ, manual: office });
-    check('a day the office typed by hand is still not written over',
-      r.man[KEY].out === '18:00' && r.kept === 1, r);
+    check('a day the office typed by hand takes the approval too',
+      r.man[KEY]['in'] === '09:57' && r.man[KEY].out === '19:00' && r.kept === 0, r);
+    check('and what it replaced is kept, so undoing it restores the day',
+      r.man[KEY].was && r.man[KEY].was.out === '18:00', r.man[KEY]);
   }
   {
     const other = { [KEY]: { 'in': '10:30', out: '18:00', st: 'PR', reqId: 'some_other_request' } };
     const r = await runServer({ req: REQ, manual: other });
-    check('nor a day another request already corrected',
-      r.man[KEY].out === '18:00' && r.kept === 1, r);
+    check('so does one another request had corrected',
+      r.man[KEY].out === '19:00' && r.man[KEY].was.reqId === 'some_other_request', r.man[KEY]);
+  }
+  {
+    /* Their own mark is carried forward, stamp and all, rather than put
+       aside: it is not replaced by the correction, it is completed by it. */
+    const r = await runServer({ req: REQ, manual: clocked });
+    check('a day they clocked themselves needs nothing put aside',
+      r.man[KEY].was === undefined && r.man[KEY].by === 'self', r.man[KEY]);
   }
   {
     const mine = { [KEY]: { 'in': '09:57', out: '18:00', st: 'PR', reqId: REQ.id } };
@@ -187,9 +198,18 @@ const REQ = { id: 'req_1796358614853_yfm92n', empName: NAME, dateFrom: DAY, date
   check('the server tells a clocked day from a typed one, as the panel does',
     /const ownClock = !!\(cur && cur\.by === 'self'\);/.test(SRV)
       && /var ownClock = !!\(cur && cur\.by === 'self'\);/.test(APP), null);
-  check('and the panel already carried the answer this was missing',
-    /if\(cur && cur\.reqId !== req\.id && !ownClock\)/.test(APP)
-      && /else if \(cur && cur\.reqId !== req\.id && !ownClock\) kept\+\+;/.test(SRV), null);
+  check('neither door refuses a day any more',
+    !/reqId !== req\.id && !ownClock\) kept/.test(SRV)
+      && !/already has a manual entry, so the punch/.test(APP), null);
+  check('both put aside what they wrote over, in the same words',
+    /if \(cur && !ownClock && cur\.reqId !== req\.id\) next\.was = cur;/.test(SRV)
+      && /if\(cur && !ownClock && cur\.reqId !== req\.id\) next\.was = cur;/.test(APP), null);
+  check('and undoing an approval puts that day back rather than emptying it',
+    /if\(pm\.was\) manualRecords\[pk\] = pm\.was;/.test(APP), null);
+  /* The one thing an approval does not move. Not a view about whose mark
+     wins: the pay for that month has been run. */
+  check('a locked month is still the one refusal',
+    /if \(locked\[req\.dateFrom\.slice\(0, 7\)\]\) skipped\+\+;/.test(SRV), null);
 
   console.log(results.every(Boolean) ? '\nALL PASS (' + results.length + ')' : '\nSOME FAILED');
   process.exitCode = results.every(Boolean) ? 0 : 1;

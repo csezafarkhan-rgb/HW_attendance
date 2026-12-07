@@ -4777,21 +4777,25 @@ async function applyEmailDecision(p, note, who) {
           const man = parseJson(beforeM) || {};
           const key = req.empName + '|' + req.dateFrom;
           const cur = man[key] || null;
-          /* A day the office entered by hand is the office's, and a correction
-             must not quietly write over it. A day somebody clocked themselves
-             is theirs, and correcting it is the whole reason this request
-             exists - somebody who clocked in and forgot to clock out has a
-             manual entry by definition, so refusing both alike turned away the
-             one case the request is for.
+          /* An approval lands on the day. Whoever pressed the button was
+             looking at the times being asked for and said yes to them, so the
+             record says what they agreed to - whatever was on the day before.
+             Refusing to write over an entry already there meant a correction
+             could be approved, acknowledged to the person as "the times are
+             now on your record", and change nothing; the one case it most
+             often turned away was the one it exists for, because somebody who
+             clocks in and forgets to clock out has a manual entry by
+             definition.
 
-             The panel has read it that way for a while. This did not, so the
-             same approval did two different things depending on which door it
-             came through: pressed on the dashboard it wrote the day, pressed in
-             the email it counted the day as spoken for and left it alone - and
-             the person was told their times were on the record either way. */
+             A locked month is the one thing an approval does not move. That is
+             not a preference about whose mark wins - the pay for that month has
+             been run.
+
+             What was there is kept beside the new times rather than thrown
+             away, so undoing the approval puts the day back as it stood
+             instead of emptying it. */
           const ownClock = !!(cur && cur.by === 'self');
           if (locked[req.dateFrom.slice(0, 7)]) skipped++;
-          else if (cur && cur.reqId !== req.id && !ownClock) kept++;
           else {
             /* What the request says, then what they clocked, then what the
                reader saw. The form asks for the half that was missed, so the
@@ -4818,6 +4822,11 @@ async function applyEmailDecision(p, note, who) {
               if (cur.inAt) next.inAt = cur.inAt;
               if (cur.outAt) next.outAt = cur.outAt;
             }
+            /* Somebody else's entry, put aside rather than lost: undoing this
+               approval restores the day instead of leaving it blank. Their own
+               mark is not put aside, because it is not replaced - it is carried
+               forward above, stamp and all. */
+            if (cur && !ownClock && cur.reqId !== req.id) next.was = cur;
             man[key] = next;
             await write('manualRecords', beforeM, JSON.stringify(man));
           }

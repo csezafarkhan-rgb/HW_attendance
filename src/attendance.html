@@ -10362,21 +10362,16 @@ function buildExcelBackup(){
   function applyPunchCorrection(req){
     var key = req.empName + '|' + req.dateFrom;
     var cur = manualRecords[key];
-    /* A day the office entered by hand is the office's, and a correction must
-       not quietly write over it. A day somebody clocked themselves is theirs,
-       and correcting it is the whole reason this request exists.
+    /* An approval lands on the day. Whoever pressed Approve was looking at the
+       times being asked for and said yes to them, so the record says what they
+       agreed to - whatever was on the day before it.
 
-       The guard used to refuse both alike, which was harmless while a day was
-       typed - the person could simply retype it - and became the opposite of
-       harmless the moment the card became two buttons. Somebody who clocked in
-       and forgot to clock out has a manual entry by definition, so the one
-       case this request is now for was the one case it turned away. */
+       This used to refuse a day that already carried an entry, which read as
+       caution and worked as silence: the request went to approved, the person
+       was told the times were on their record, and the day did not move. What
+       was there is kept beside the new times instead, so undoing the approval
+       puts the day back as it stood. */
     var ownClock = !!(cur && cur.by === 'self');
-    if(cur && cur.reqId !== req.id && !ownClock){
-      showUploadStatus(dispName(req.empName) + '’s ' + req.dateFrom + ' already has a manual entry, so the punch '
-        + 'correction was not written over it. Change it on the Attendance Record if it should.');
-      return Promise.resolve();
-    }
     var rec = recIndex[key] || null;               // what the readers recorded
     /* What the request says, then what they clocked, then what the reader saw.
        Filling in only the half they missed is what the form asks for, so the
@@ -10395,6 +10390,9 @@ function buildExcelBackup(){
       if(cur.inAt) next.inAt = cur.inAt;
       if(cur.outAt) next.outAt = cur.outAt;
     }
+    /* Somebody else's entry, put aside rather than lost. Their own mark is not
+       put aside, because it is not replaced - it is carried forward above. */
+    if(cur && !ownClock && cur.reqId !== req.id) next.was = cur;
     manualRecords[key] = next;
     return saveManualRecords();
   }
@@ -11150,7 +11148,14 @@ function buildExcelBackup(){
   function revertApprovedRequest(req, removeUnstamped){
     if(req.leaveType === 'PUNCH'){
       var pk = req.empName + '|' + req.dateFrom, pm = manualRecords[pk];
-      if(pm && pm.reqId === req.id){ delete manualRecords[pk]; return saveManualRecords().then(function(){ return 0; }); }
+      if(pm && pm.reqId === req.id){
+        /* The day as it stood before the approval wrote over it, where there
+           was one. Emptying the day instead would take an entry nobody asked
+           to remove along with the correction. */
+        if(pm.was) manualRecords[pk] = pm.was;
+        else delete manualRecords[pk];
+        return saveManualRecords().then(function(){ return 0; });
+      }
       return Promise.resolve(pm ? 1 : 0);
     }
     var kept = 0;
