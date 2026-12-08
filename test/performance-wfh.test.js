@@ -63,7 +63,7 @@ function run(marks) {
     Date, JSON, Object, Math, String, Number, isNaN, parseInt, parseFloat, console
   };
   vm.createContext(ctx);
-  ['pad2', 'parseShift', 'toMin', 'fmtMin', 'mondayOf', 'shiftMin', 'deskSeenMinutes', 'wfhSeenMinutes',
+  ['pad2', 'parseShift', 'toMin', 'fmtMin', 'mondayOf', 'shiftMin', 'deskSeenMinutes', 'deskSeen', 'deskDayAdd', 'deskRow', 'deskStartsAtMidnight', 'deskRunsToMidnight', 'fmtMin', 'wfhSeenMinutes',
    'approvedMinutes', 'owedMinutes', 'wfhCellDuration', 'computeDurations', 'getLateEarly',
    'workedMinutes', 'computeWeeklyShortHours', 'computeEmployeeStats']
     .forEach(n => { try { vm.runInContext(grab(APP, n), ctx); } catch (e) { /* not needed */ } });

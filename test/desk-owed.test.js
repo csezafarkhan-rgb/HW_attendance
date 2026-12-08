@@ -59,7 +59,7 @@ function world(over) {
     Date, Math, JSON, String, Number, isNaN, parseInt, console
   }, over || {});
   vm.createContext(ctx);
-  ['pad2', 'toMin', 'parseShift', 'approvedMinutes', 'deskSeenMinutes',
+  ['pad2', 'toMin', 'parseShift', 'approvedMinutes', 'deskSeenMinutes', 'deskSeen', 'deskDayAdd', 'deskRow', 'deskStartsAtMidnight', 'deskRunsToMidnight', 'fmtMin',
    'deskOwedMinutes', 'deskShare', 'weekDeskShare'].forEach(n => {
      try { vm.runInContext(grab(APP, n), ctx); } catch (e) { /* not needed here */ }
    });

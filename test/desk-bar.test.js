@@ -61,7 +61,7 @@ const ctx = {
   fmtMin: m => Math.floor(m / 60) + ':' + ('0' + (m % 60)).slice(-2)
 };
 vm.createContext(ctx);
-['pad2', 'toMin', 'parseShift', 'approvedMinutes', 'deskSeenMinutes', 'deskOwedMinutes',
+['pad2', 'toMin', 'parseShift', 'approvedMinutes', 'deskSeenMinutes', 'deskSeen', 'deskDayAdd', 'deskRow', 'deskStartsAtMidnight', 'deskRunsToMidnight', 'fmtMin', 'deskOwedMinutes',
  'deskShare', 'deskBand', 'deskBarCell', 'deskBarRow']
   .forEach(n => vm.runInContext(grab(APP, n), ctx));
 vm.runInContext('var DESK_TRACK = 125;', ctx);
@@ -178,7 +178,7 @@ check('a day from home spans both lines the same way',
 check('and so does a day with no record at all',
   /nodata-cell emp-block-start" colspan="6"'\+RS\+'/.test(flat), null);
 check('while a punched day spans only where that person has no bar',
-  /var mine = share \? '' : RS;/.test(flat), null);
+  /var mine = \(share \|\| part\) \? '' : RS;/.test(flat), null);
 /* An empty line under every day would double the height of a month to say
    nothing at all. */
 check('a day nobody has a figure for draws no line',
@@ -196,8 +196,8 @@ check('the line is coloured as the day above it - a Saturday, a holiday, today',
 /* The cells have to be built before the row is opened, because whether the
    date cell covers one line or two is not known until they are. */
 check('the day is drawn before its row is opened',
-  flat.indexOf("var cells = '', deskByEmp = {};") > -1
-  && flat.indexOf("var cells = '', deskByEmp = {};") < flat.indexOf('var deskBars = deskBarRow('), null);
+  flat.indexOf("var cells = '', deskByEmp = {}, deskPartByEmp = {};") > -1
+  && flat.indexOf("var cells = '', deskByEmp = {}, deskPartByEmp = {};") < flat.indexOf('var deskBars = deskBarRow('), null);
 
 /* ---- and the figures arriving after the grid is drawn ----
    The month is drawn before the desk figures land. Drawn without them it has
@@ -233,7 +233,7 @@ check('nor is anything drawn before there is a table to draw into',
     hdQty: k => (k === 'SHORT' ? 0.25 : 0.5)
   };
   vm.createContext(wk);
-  ['pad2', 'toMin', 'parseShift', 'approvedMinutes', 'deskSeenMinutes', 'deskOwedMinutes',
+  ['pad2', 'toMin', 'parseShift', 'approvedMinutes', 'deskSeenMinutes', 'deskSeen', 'deskDayAdd', 'deskRow', 'deskStartsAtMidnight', 'deskRunsToMidnight', 'fmtMin', 'deskOwedMinutes',
    'weekDeskShare', 'weekDeskSaid'].forEach(n => vm.runInContext(grab(APP, n), wk));
   const dates = ['2026-11-02', '2026-11-03'];
   /* Only Zafar has a figure on the 2nd in this fixture, so the week is one day. */
