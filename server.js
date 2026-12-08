@@ -2420,7 +2420,8 @@ const MAIL_DEFAULTS = {
      did; {date} {present} {remote} {leave} {missing} {late} {org} stand in for
      the day's figures in the subject. */
   subject: '', intro: '', footer: '',
-  sections: { tally: true, late: true, shifts: true, wfh: true, visits: true, table: true, shot: true },
+  sections: { tally: true, late: true, shifts: true, wfh: true, visits: true, table: true,
+              desk: true, shot: true },
   /* The leave message goes to different people and says a different thing, so
      it keeps its own address list and wording. Anything left blank here falls
      back to the attendance settings above. */
@@ -2996,8 +2997,28 @@ async function buildDailyEmail(orgId, day, opts) {
   }
 
   const settings = opts.settings || await mailSettings(orgId);
+  /* Yesterday at the computer, against the work yesterday asked for. Only when
+     the office has that part of the message turned on: it reads the whole
+     DeskTime store and two more tables to work it out. */
+  let desk = null;
+  if (!settings.sections || settings.sections.desk !== false) {
+    try {
+      const d = await deskYesterday(orgId, day, names);
+      if (d) {
+        desk = { dateLabel: mailer.fmtDay(d.on, true), rows: d.rows,
+                 note: hidden > 0
+                   ? (hidden + ' more on the roster ' + (hidden === 1 ? 'is' : 'are')
+                      + ' hidden on the portal and left out of this.') : '' };
+      }
+    } catch (e) {
+      /* A reading that cannot be worked out is not a reason to lose the day's
+         figures: the message goes without this part of it. */
+      console.error('yesterday\u2019s DeskTime could not be read:', e && e.message);
+    }
+  }
   return mailer.dailyEmail({
     mark: await markUrlFor(orgId),
+    desk: desk,
     orgName: orgNameOf(kv.companyInfo),
     dateLabel: mailer.fmtDay(day, true),
     rows, hidden: hidden > 0 ? hidden : 0, attached: !!opts.attached, siteUrl: mailer.baseUrl(),
@@ -3272,6 +3293,207 @@ app.get('/shot/:id', async (req, res) => {
   res.send(buf);
 });
 
+/* ------------------------------------------------------- yesterday's DeskTime
+   The evening message carries yesterday's reading beside the work that day
+   asked for, and the message is composed here: the nightly send has no browser
+   to ask. So the page's reckoning has a twin below.
+
+   The original is in src/attendance.html - deskSeen, deskOwedMinutes,
+   deskShare - and if either of the two is ever changed the other has to move
+   with it. test/desk-mail.test.js runs both over the same table of readings
+   and checks that they answer alike, the way test/night-shift.test.js already
+   does for the pair of shift readers further up.
+
+   Why the reading is not simply the figure filed under the date: DeskTime
+   files every reading by calendar date and stops it at midnight, so a night
+   that runs past twelve is two rows. The long note on deskSeen in the page
+   sets out what is done about it. */
+function deskDayAdd(day, n) {
+  const d = new Date(day + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+function deskClockMin(hm) {
+  const p = String(hm || '').split(':');
+  if (p.length < 2) return 0;
+  return (parseInt(p[0], 10) || 0) * 60 + (parseInt(p[1], 10) || 0);
+}
+function deskStartsAtMidnight(v) {
+  const edge = 20;                       // the page uses the same few minutes
+  return !!(v && v.i && deskClockMin(v.i) <= edge);
+}
+function deskRunsToMidnight(v) { return !!(v && v.o === '23:59'); }
+function deskShiftOf(c, emp, day) {
+  const said = c.dayShifts[emp + '|' + day] || shiftFor(c.assignments, emp, day) || '9:30-6:30';
+  return parseShiftSpan(said) || { startMin: 570, endMin: 1110, overnight: false };
+}
+function deskSeenOf(c, emp, day) {
+  const v = c.store[emp + '|' + day] || null;
+  const mine = (v && v.d > 0) ? Math.round(v.d) : 0;
+  const sh = deskShiftOf(c, emp, day);
+  const prev = deskDayAdd(day, -1), next = deskDayAdd(day, 1);
+  if (deskStartsAtMidnight(v) && !deskRunsToMidnight(v) && v.o
+      && deskClockMin(v.o) <= sh.startMin
+      && deskRunsToMidnight(c.store[emp + '|' + prev] || null)) return null;
+  let tail = 0;
+  if (deskRunsToMidnight(v)) {
+    const nx = c.store[emp + '|' + next] || null;
+    if (nx && deskStartsAtMidnight(nx) && !deskRunsToMidnight(nx) && nx.o
+        && deskClockMin(nx.o) <= deskShiftOf(c, emp, next).startMin) {
+      tail = nx.d > 0 ? Math.round(nx.d) : 0;
+    }
+  }
+  if (!mine && !tail) return null;
+  if (tail) return { mins: mine + tail, whole: true, spans: false,
+    said: 'joined with the ' + minsClock(tail) + ' of that night filed under the next date' };
+  if (sh.overnight) {
+    const hasTail = deskStartsAtMidnight(v);
+    const hasFront = !!(v.o && deskClockMin(v.o) >= sh.startMin);
+    if (hasTail && hasFront) return { mins: mine, whole: true, spans: true,
+      said: 'the end of one night and the start of the next \u2014 one night of work,'
+          + ' read across two dates' };
+    return { mins: mine, whole: false, spans: false,
+      said: hasFront
+        ? 'only what was done before midnight \u2014 the rest of that night is filed'
+          + ' under the next date'
+        : 'only what was done after midnight \u2014 that night began on the date before' };
+  }
+  if (deskRunsToMidnight(v)) return { mins: mine, whole: false, spans: false,
+    said: 'stopped at midnight \u2014 the rest of it is filed under the next date' };
+  if (deskStartsAtMidnight(v) && deskRunsToMidnight(c.store[emp + '|' + prev] || null))
+    return { mins: mine, whole: false, spans: false,
+      said: 'it carries the end of the night before, and the two cannot be told apart' };
+  return { mins: mine, whole: true, spans: false, said: '' };
+}
+function deskApprovedOf(c, emp, day, full) {
+  const ov = c.overrides[emp + '|' + day];
+  if (!ov || !ov.owed) return null;
+  const said = String(ov.owed).trim();
+  if (!/^\d{1,2}:[0-5]\d$/.test(said)) return null;
+  const m = deskClockMin(said);
+  if (m == null || isNaN(m) || m < 0) return null;
+  return Math.min(m, full);
+}
+function deskOwedOf(c, emp, day) {
+  const dow = new Date(day + 'T00:00:00Z').getUTCDay();
+  if (dow === 0) return null;                                 // Sunday
+  if (c.officialLeaves[day]) return null;                     // the office is shut
+  const ovA = c.overrides[emp + '|' + day];
+  if (ovA && ovA.cat === 'LEAVE') return null;                // the whole day is away
+  const sh = deskShiftOf(c, emp, day);
+  const full = sh.endMin - sh.startMin;
+  if (!(full > 0)) return null;
+  let work;
+  const agreed = deskApprovedOf(c, emp, day, full);
+  if (agreed !== null) work = agreed;
+  else if (dow === 6) {
+    const p = c.satPolicy[emp];
+    const sp = p ? { mode: p.mode || 'WFH', hours: (p.hours == null ? 4 : +p.hours) }
+                 : { mode: 'WFH', hours: 4 };
+    if (sp.mode === 'OFF') return null;
+    work = (sp.mode === 'WFH') ? Math.round((sp.hours || 0) * 60)
+                               : Math.max(0, full - c.breakAllowMin);
+  } else work = Math.max(0, full - c.breakAllowMin);
+  const hd = c.halfDays[emp + '|' + day];
+  if (hd) {
+    const k = hd.kind;
+    const q = (k === 'SHORT' ? 0.25 : (k === 'THREEQ' ? 0.75 : 0.5));
+    work = Math.round(work * (1 - q));
+  }
+  return work > 0 ? work : null;
+}
+function deskShareOf(c, emp, day) {
+  const s = deskSeenOf(c, emp, day);
+  if (!s || !s.whole || !(s.mins > 0)) return null;
+  const owed = deskOwedOf(c, emp, day);
+  if (!owed || owed <= 0) return null;
+  return { desk: s.mins, owed: owed, pct: Math.round(s.mins / owed * 100),
+           spans: !!s.spans, said: s.said || '' };
+}
+function minsClock(m) {
+  const t = Math.abs(Math.round(+m || 0));
+  return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
+}
+/* "18:00-3:00" is how the office types a shift; it is not how anybody says
+   one. Read through the same span reader the rest of this file uses, so a bare
+   "6:30" at the end of a shift is the evening here as it is everywhere else. */
+function deskShiftSaid(said) {
+  const sp = parseShiftSpan(said);
+  if (!sp) return String(said || '');
+  const say = function (m) {
+    const t = ((m % 1440) + 1440) % 1440;
+    let h = Math.floor(t / 60);
+    const ap = h >= 12 ? 'PM' : 'AM';
+    h = h % 12; if (h === 0) h = 12;
+    return h + ':' + String(t % 60).padStart(2, '0') + ' ' + ap;
+  };
+  return say(sp.startMin) + ' \u2013 ' + say(sp.endMin);
+}
+/* Which day "yesterday" is. The day before, unless it asked nobody for any
+   work - a Sunday, a holiday - in which case the last one that did, up to a
+   week back. The block is labelled with the date it settles on, so there is
+   nothing to mistake. */
+function deskLastWorkingDay(c, names, day) {
+  for (let i = 1; i <= 7; i++) {
+    const d = deskDayAdd(day, -i);
+    if (names.some(n => deskOwedOf(c, n, d) > 0)) return d;
+  }
+  return '';
+}
+/* And the rows of it: everybody the office is shown, with the reading beside
+   the work the day asked of them. A name with no reading at all, and a name
+   whose reading is a part of a night, both say so in their own words rather
+   than being left out - a row missing from a list of nine is a question. */
+async function deskYesterday(orgId, day, names) {
+  const kv = await sharedKeys(orgId, ['deskTime', 'shiftAssignments', 'dayShifts', 'overrides',
+                                      'halfDays', 'officialLeaves', 'satPolicy', 'empNames',
+                                      'lunchBreakMin', 'break1Min', 'break2Min']);
+  const store = parseJson(kv.deskTime) || {};
+  if (!Object.keys(store).length) return null;
+  const num = (v, dflt) => { const n = parseInt(v, 10); return isFinite(n) && n >= 0 ? n : dflt; };
+  const c = { store: store,
+              assignments: parseJson(kv.shiftAssignments) || {},
+              dayShifts: parseJson(kv.dayShifts) || {},
+              overrides: parseJson(kv.overrides) || {},
+              halfDays: parseJson(kv.halfDays) || {},
+              officialLeaves: parseJson(kv.officialLeaves) || {},
+              satPolicy: parseJson(kv.satPolicy) || {},
+              breakAllowMin: num(kv.lunchBreakMin, 45) + num(kv.break1Min, 15) + num(kv.break2Min, 15) };
+  const on = deskLastWorkingDay(c, names, day);
+  if (!on) return null;
+  const shown = parseJson(kv.empNames) || {};
+  const recs = await pool.query(
+    'SELECT employee, data FROM records WHERE org_id = $1 AND day = $2', [orgId, on]);
+  const byEmp = {};
+  recs.rows.forEach(r => { byEmp[r.employee] = r.data || {}; });
+  const manual = parseJson(await oneKey(orgId, 'manualRecords')) || {};
+  const rows = names.map(n => {
+    const owed = deskOwedOf(c, n, on);
+    const share = deskShareOf(c, n, on);
+    const seen = deskSeenOf(c, n, on);
+    const rec = byEmp[n] || manual[n + '|' + on] || {};
+    const sh = c.dayShifts[n + '|' + on] || shiftFor(c.assignments, n, on) || '9:30-6:30';
+    const ov = c.overrides[n + '|' + on];
+    return { name: shown[n] || n, emp: n, shift: deskShiftSaid(sh),
+             'in': rec['in'] || '', out: (rec.out && rec.out !== '-') ? rec.out : '',
+             dur: rec.dur || '',
+             away: ov && ov.cat === 'LEAVE' ? 'Leave'
+                 : ov && ov.cat === 'WFH' ? 'From home'
+                 : ov && ov.cat === 'VISIT' ? 'Visit' : '',
+             owed: owed || 0,
+             desk: share ? share.desk : 0,
+             pct: share ? share.pct : 0,
+             spans: share ? !!share.spans : false,
+             why: share ? '' : (seen ? seen.said : '') };
+  }).filter(r => r.owed > 0 || r.desk > 0);
+  if (!rows.some(r => r.desk > 0)) return null;
+  return { on: on, rows: rows };
+}
+/* One key, where a whole sweep of them is not wanted. */
+async function oneKey(orgId, key) {
+  const k = await sharedKeys(orgId, [key]);
+  return k[key];
+}
 async function sendDailyEmail(orgId, day, opts) {
   opts = opts || {};
   if (!mailer.ready()) return { ok: false, error: 'email is not configured' };

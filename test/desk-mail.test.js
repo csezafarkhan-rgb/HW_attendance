@@ -1,0 +1,317 @@
+/* Yesterday, in the evening message - and the two readings kept in step.
+ *
+ * The block carries both figures rather than the share they make: "6:55 of
+ * 7:45" cannot be argued with, where "89%" invites the question what of. Times
+ * of day are said as times of day; lengths of time are not.
+ *
+ * The reckoning behind it exists twice. The page works it out for the grid
+ * (deskSeen, deskOwedMinutes, deskShare in src/attendance.html) and the server
+ * works it out for the message (deskSeenOf, deskOwedOf, deskShareOf in
+ * server.js), because the nightly send has no browser to ask. Two pieces of
+ * code answering one question differently is the shape of nearly every bug
+ * this record has had, so the first half of this file runs both over the same
+ * table of readings - the live ones, night shift and day shift - and checks
+ * they answer alike, the way night-shift.test.js already does for the pair of
+ * shift readers.
+ */
+'use strict';
+const fs = require('fs'), path = require('path'), vm = require('vm');
+const REPO = path.join(__dirname, '..');
+const APP = fs.readFileSync(path.join(REPO, 'src', 'attendance.html'), 'utf8');
+const SRV = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');
+const MAIL = fs.readFileSync(path.join(REPO, 'mailer.js'), 'utf8');
+const mailer = require(path.join(REPO, 'mailer.js'));
+
+const results = [];
+const check = (name, ok, got) => {
+  results.push(ok);
+  console.log((ok ? 'PASS ' : 'FAIL ') + name + (ok ? '' : '  ' + JSON.stringify(got)));
+};
+function grab(src, name) {
+  let i = src.indexOf('function ' + name + '(');
+  if (i < 0) throw new Error('not found: ' + name);
+  let k = src.indexOf('{', i), depth = 0;
+  for (; k < src.length; k++) {
+    const c = src[k];
+    if (c === '/' && src[k + 1] === '/') { k = src.indexOf('\n', k); continue; }
+    if (c === '/' && src[k + 1] === '*') { k = src.indexOf('*/', k) + 1; continue; }
+    if (c === '/' && /[=(,:[]\s*$/.test(src.slice(Math.max(0, k - 3), k))) {
+      k++; while (src[k] !== '/') { if (src[k] === '\\') k++; k++; } continue;
+    }
+    if (c === '"' || c === "'" || c === '`') { const q = c; k++; while (src[k] !== q) { if (src[k] === '\\') k++; k++; } continue; }
+    if (c === '{') depth++; else if (c === '}') { depth--; if (depth === 0) break; }
+  }
+  return src.slice(i, k + 1);
+}
+
+/* ---------------------------------------------------------------- the world */
+
+const SHIFTS = { 'Aman Gupta': '18:00-3:00', 'Himanshu': '10:00-7:00',
+                 'Zafar Khan': '9:30-6:30', 'Keshav Garg': '9:30-6:30',
+                 'karan Ahuja': '8:30-5:30', 'Habib': '9:30-6:30' };
+/* The live store, as it stood on 8 December. */
+const STORE = {
+  'Aman Gupta|2026-11-30': { i: '17:11', o: '23:59', w: 408, d: 389 },
+  'Aman Gupta|2026-12-01': { i: '00:00', o: '23:59', w: 1440, d: 492 },
+  'Aman Gupta|2026-12-02': { i: '00:00', o: '23:59', w: 1440, d: 594 },
+  'Aman Gupta|2026-12-03': { i: '00:00', o: '19:18', w: 1159, d: 401 },
+  'Aman Gupta|2026-12-04': { i: '00:51', o: '23:59', w: 1389, d: 467 },
+  'Aman Gupta|2026-12-05': { i: '00:00', o: '22:05', w: 1325, d: 329 },
+  'Aman Gupta|2026-12-07': { i: '16:10', o: '23:59', w: 470, d: 342 },
+  'Aman Gupta|2026-12-08': { i: '00:00', o: '02:48', w: 169, d: 169 },
+  'Himanshu|2026-12-02': { i: '09:11', o: '19:34', w: 623, d: 534 },
+  'Himanshu|2026-12-04': { i: '10:25', o: '20:09', w: 584, d: 524 },
+  'Himanshu|2026-12-06': { i: '15:37', o: '23:59', w: 502, d: 334 },
+  'Himanshu|2026-12-07': { i: '00:00', o: '22:33', w: 1354, d: 521 },
+  'Zafar Khan|2026-12-07': { i: '09:36', o: '18:38', w: 542, d: 415 },
+  'Keshav Garg|2026-12-07': { i: '10:18', o: '18:37', w: 499, d: 348 },
+  'karan Ahuja|2026-12-07': { i: '09:02', o: '17:40', w: 518, d: 172 }
+};
+const DAYS = ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04',
+              '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08'];
+const WHO = Object.keys(SHIFTS);
+
+/* The page's reckoning, lifted out of the page. */
+function pageWorld() {
+  const ctx = {
+    deskTime: Object.assign({}, STORE),
+    BREAK_ALLOW_MIN: 75,
+    overrides: {}, halfDays: {}, officialLeaves: {}, satPolicy: {},
+    getShift: e => SHIFTS[e] || '9:30-6:30',
+    getOfficialLeave: d => ctx.officialLeaves[d] || null,
+    getOverride: (e, d) => ctx.overrides[e + '|' + d] || null,
+    getHalfDay: (e, d) => ctx.halfDays[e + '|' + d] || null,
+    getSatPolicy: e => { const p = ctx.satPolicy[e];
+      return p ? { mode: p.mode || 'WFH', hours: (p.hours == null ? 4 : +p.hours) }
+               : { mode: 'WFH', hours: 4 }; },
+    hdQty: k => (k === 'SHORT' ? 0.25 : (k === 'THREEQ' ? 0.75 : 0.5)),
+    Date, Math, JSON, String, Number, isNaN, parseInt, console
+  };
+  vm.createContext(ctx);
+  ['pad2', 'toMin', 'fmtMin', 'parseShift', 'approvedMinutes', 'deskDayAdd', 'deskRow',
+   'deskStartsAtMidnight', 'deskRunsToMidnight', 'deskSeen', 'deskSeenMinutes',
+   'deskOwedMinutes', 'deskShare'].forEach(n => vm.runInContext(grab(APP, n), ctx));
+  return ctx;
+}
+/* And the server's, lifted out of the server. */
+function srvWorld() {
+  const ctx = { Date, Math, JSON, String, Number, isNaN, parseInt, isFinite, console };
+  vm.createContext(ctx);
+  ['parseShiftSpan', 'shiftFor', 'minsClock', 'deskDayAdd', 'deskClockMin',
+   'deskStartsAtMidnight', 'deskRunsToMidnight', 'deskShiftOf', 'deskSeenOf',
+   'deskApprovedOf', 'deskOwedOf', 'deskShareOf', 'deskShiftSaid',
+   'deskLastWorkingDay'].forEach(
+     n => vm.runInContext(grab(SRV, n), ctx));
+  const assignments = {};
+  Object.keys(SHIFTS).forEach(n => { assignments[n] = [{ from: '0000-01-01', shift: SHIFTS[n] }]; });
+  ctx.C = { store: Object.assign({}, STORE), assignments: assignments, dayShifts: {},
+            overrides: {}, halfDays: {}, officialLeaves: {}, satPolicy: {}, breakAllowMin: 75 };
+  return ctx;
+}
+
+const P = pageWorld(), S = srvWorld();
+
+/* ------------------------------------------- the two readings, side by side */
+
+{
+  const differ = [];
+  WHO.forEach(n => DAYS.forEach(d => {
+    const a = P.deskSeen(n, d), b = S.deskSeenOf(S.C, n, d);
+    const one = a ? [a.mins, a.whole, !!a.spans, a.said] : null;
+    const two = b ? [b.mins, b.whole, !!b.spans, b.said] : null;
+    if (JSON.stringify(one) !== JSON.stringify(two)) differ.push([n, d, one, two]);
+  }));
+  check('the page and the server read every one of these days the same way',
+    differ.length === 0, differ.slice(0, 3));
+}
+{
+  const differ = [];
+  WHO.forEach(n => DAYS.forEach(d => {
+    const a = P.deskOwedMinutes(n, d), b = S.deskOwedOf(S.C, n, d);
+    if (a !== b) differ.push([n, d, a, b]);
+  }));
+  check('and ask the same of each of them', differ.length === 0, differ.slice(0, 3));
+}
+{
+  const differ = [];
+  WHO.forEach(n => DAYS.forEach(d => {
+    const a = P.deskShare(n, d), b = S.deskShareOf(S.C, n, d);
+    const one = a ? [a.desk, a.owed, a.pct, !!a.spans] : null;
+    const two = b ? [b.desk, b.owed, b.pct, !!b.spans] : null;
+    if (JSON.stringify(one) !== JSON.stringify(two)) differ.push([n, d, one, two]);
+  }));
+  check('so the share on the grid and the share in the message are one figure',
+    differ.length === 0, differ.slice(0, 3));
+}
+/* The two that were wrong, checked by their answers and not only by agreement:
+   a pair that agreed on the old mistake would have passed the three above. */
+check('Monday reads as a night worked over, in the message as on the grid',
+  (() => { const s = S.deskShareOf(S.C, 'Aman Gupta', '2026-12-07');
+    return !!s && s.desk === 511 && s.owed === 465 && s.pct === 110; })(),
+  S.deskShareOf(S.C, 'Aman Gupta', '2026-12-07'));
+check('and the Monday that carried a late Sunday claims nothing',
+  S.deskShareOf(S.C, 'Himanshu', '2026-12-07') === null,
+  S.deskShareOf(S.C, 'Himanshu', '2026-12-07'));
+
+/* Which day the block is about. */
+check('yesterday is the day before',
+  S.deskLastWorkingDay(S.C, WHO, '2026-12-08') === '2026-12-07',
+  S.deskLastWorkingDay(S.C, WHO, '2026-12-08'));
+check('and on a Monday it is the Saturday, not the Sunday nobody owed a day',
+  S.deskLastWorkingDay(S.C, WHO, '2026-12-07') === '2026-12-05',
+  S.deskLastWorkingDay(S.C, WHO, '2026-12-07'));
+check('a week of holiday leaves it with nothing to point at',
+  (() => { const c = Object.assign({}, S.C, { officialLeaves: (() => {
+      const o = {}; DAYS.forEach(d => { o[d] = { name: 'Holiday' }; }); return o; })() });
+    return S.deskLastWorkingDay(c, WHO, '2026-12-08') === ''; })(),
+  'holidays');
+
+/* ------------------------------------------------------- and what it renders */
+
+const ROWS = [
+  { name: 'Zafar Khan', shift: '9:30-6:30', 'in': '09:36', out: '18:38', dur: '9:02',
+    away: '', owed: 465, desk: 415, pct: 89, spans: false, why: '' },
+  { name: 'Aman Gupta', shift: '18:00-3:00', 'in': '18:02', out: '03:04', dur: '9:02',
+    away: '', owed: 465, desk: 511, pct: 110, spans: false, why: '' },
+  { name: 'Himanshu', shift: '10:00-7:00', 'in': '10:03', out: '19:05', dur: '9:02',
+    away: '', owed: 465, desk: 0, pct: 0, spans: false,
+    why: 'it carries the end of the night before, and the two cannot be told apart' },
+  { name: 'karan Ahuja', shift: '8:30-5:30', 'in': '', out: '', dur: '',
+    away: '', owed: 465, desk: 172, pct: 37, spans: false, why: '' },
+  { name: 'Habib', shift: '9:30-6:30', 'in': '09:07', out: '18:38', dur: '9:31',
+    away: '', owed: 465, desk: 0, pct: 0, spans: false, why: '' },
+  { name: 'Keshav Garg', shift: '9:30-6:30', 'in': '00:00', out: '', dur: '',
+    away: 'From home', owed: 465, desk: 348, pct: 75, spans: true, why: '' }
+];
+const html = (function () {
+  const ctx = { console, Math, String, Number, esc: s => String(s == null ? '' : s)
+                  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                  .replace(/"/g, '&quot;'),
+                SOFT: '#5B6675', LINE: '#E6EBF4', DESK_TRACK: '#C3CEDE',
+                minsSaid: m => { const t = Math.abs(Math.round(+m || 0));
+                  return t < 60 ? (t + ' min')
+                    : (Math.floor(t / 60) + ':' + ('0' + (t % 60)).slice(-2)); },
+                clock: t => { const p = String(t || '').split(':');
+                  if (p.length < 2) return String(t || '');
+                  let h = parseInt(p[0], 10); const ap = h >= 12 ? 'PM' : 'AM';
+                  h = h % 12; if (h === 0) h = 12;
+                  return h + ':' + ('0' + parseInt(p[1], 10)).slice(-2) + ' ' + ap; } };
+  vm.createContext(ctx);
+  ['deskBand', 'deskDayBlock'].forEach(n => vm.runInContext(grab(MAIL, n), ctx));
+  return ctx.deskDayBlock({ dateLabel: "Mon, 7 Dec' 2026", rows: ROWS, note: '3 more are hidden.' });
+})();
+
+check('the heading says which day, and says DeskTime',
+  /Yesterday · Mon, 7 Dec' 2026/.test(html) && /DeskTime against the day’s work/.test(html),
+  html.slice(0, 200));
+check('the column is called DeskTime and not Computer',
+  !/Computer/i.test(html) && /DeskTime/.test(html), 'naming');
+
+/* Both figures on the row, which is the whole of what D2 is. */
+check('each reading is given as both figures, not as a share',
+  html.indexOf('<b>6:55</b> <span style="color:#5B6675;">of 7:45</span>') > -1
+  && html.indexOf('<b>8:31</b> <span style="color:#5B6675;">of 7:45</span>') > -1,
+  html.slice(html.indexOf('6:55') - 80, html.indexOf('6:55') + 80));
+check('and no percentage is written anywhere on it',
+  !/\d+%<|\d+\s*per cent/.test(html.replace(/width:\d+%/g, '')), 'no pct');
+
+/* Times of day as times of day; lengths of time left alone. */
+check('clock times are said in AM and PM',
+  /9:36 AM – 6:38 PM/.test(html) && /6:02 PM – 3:04 AM/.test(html),
+  'times');
+/* The shift is put into words by the server, which has a reader for one; the
+   message prints what it is handed. A third reading of "9:30-6:30" is how the
+   end of it came out as half past six in the morning. */
+check('the shift is said the same way, and read the same way',
+  (() => { const w = srvWorld();
+    return w.deskShiftSaid('9:30-6:30') === '9:30 AM – 6:30 PM'
+        && w.deskShiftSaid('18:00-3:00') === '6:00 PM – 3:00 AM'
+        && w.deskShiftSaid('8:30-5:30') === '8:30 AM – 5:30 PM'; })(),
+  (() => { const w = srvWorld(); return [w.deskShiftSaid('9:30-6:30'), w.deskShiftSaid('18:00-3:00')]; })());
+check('and the message does not read a shift for itself',
+  !/function shiftSaid/.test(MAIL) && /esc\(r\.shift\)/.test(MAIL), 'one reader');
+check('a length of time is not dressed up as a clock time',
+  html.indexOf('>9:02<') > -1 && !/9:02 (AM|PM)/.test(html), 'durations');
+
+/* The bar, drawn the only way Outlook will draw one. */
+check('the bar is a table with the width on the cell',
+  /bgcolor="#2F6FD0" height="7" style="width:89%/.test(html), 'bar');
+check('a reading past the whole of the day has its own colour and a full bar',
+  /bgcolor="#2E7D5B" height="7" style="width:100%/.test(html), 'over');
+check('and the one worth asking about is marked as such',
+  /bgcolor="#C9594F" height="7" style="width:37%/.test(html), 'low');
+
+/* The rows that have no share. */
+check('a part of a night says what it is instead of showing a bar',
+  /carries the end of the night before/.test(html), 'part');
+check('and a day with no reading at all says that',
+  /no reading for this day/.test(html), 'none');
+check('a night read across two dates says so under its bar',
+  /one night of work, read across two dates/.test(html), 'spans');
+check('a day with no punches is not left blank about it',
+  /nothing recorded/.test(html) && /#C0392B/.test(html), 'nopunch');
+check('a day away says where they were',
+  /From home/.test(html), 'away');
+
+/* The defect in my own first mockup: a spanning cell swallowed three columns
+   and broke the table exactly on the rows that mattered. */
+check('every row has a cell in every column',
+  (() => {
+    if (/colspan/i.test(html)) return false;
+    /* The bar is a table of its own inside the last cell, so the cells a row
+       owns are counted by the border that rules it off - which the ones inside
+       the bar do not carry. */
+    const head = (html.match(/text-transform:uppercase/g) || []).length;
+    const chunks = html.split(/(?=<tr><td style="padding:7px)/).slice(1);
+    return head === 5 + 1                       // five column names, and the heading above
+      && chunks.length === ROWS.length
+      && chunks.every(c => (c.match(/border-top:1px solid/g) || []).length === 5);
+  })(),
+  { head: (html.match(/text-transform:uppercase/g) || []).length,
+    rows: html.split(/(?=<tr><td style="padding:7px)/).slice(1)
+            .map(c => (c.match(/border-top:1px solid/g) || []).length) });
+
+check('the note about who is left out is carried',
+  /3 more are hidden\./.test(html), 'note');
+check('and nothing at all is drawn for an empty block',
+  (function () {
+    const ctx = { console, Math, String, Number, esc: s => s, SOFT: '#5B6675', LINE: '#E6EBF4',
+                  DESK_TRACK: '#C3CEDE', minsSaid: m => '' + m, clock: t => t };
+    vm.createContext(ctx);
+    ['deskBand', 'deskDayBlock'].forEach(n => vm.runInContext(grab(MAIL, n), ctx));
+    return ctx.deskDayBlock({ rows: [] }) === '' && ctx.deskDayBlock(null) === '';
+  })(), 'empty');
+
+/* ------------------------------------------------- where it sits, and the switch */
+
+check('yesterday goes under today, not over it',
+  MAIL.indexOf('if (on.desk && o.desk) body.push(deskDayBlock(o.desk));') > -1
+  && MAIL.indexOf('if (on.table)') < MAIL.indexOf('if (on.desk && o.desk)')
+  && MAIL.indexOf('if (on.desk && o.desk)') < MAIL.indexOf("if (on.shot && o.shotUrl)"),
+  'order');
+check('the office can turn it off',
+  /desk: true, shot: true/.test(MAIL) && /desk: true, shot: true/.test(SRV)
+  && /\['desk','Yesterday/.test(APP),
+  'switch');
+check('and turning it off keeps it out of the message',
+  (function () {
+    const on = mailer.dailyEmail({ rows: [], dateLabel: 'x', orgName: 'o',
+      desk: { dateLabel: "Mon, 7 Dec' 2026", rows: ROWS } });
+    const off = mailer.dailyEmail({ rows: [], dateLabel: 'x', orgName: 'o',
+      sections: { desk: false },
+      desk: { dateLabel: "Mon, 7 Dec' 2026", rows: ROWS } });
+    return /of 7:45/.test(on.html) && !/of 7:45/.test(off.html);
+  })(), 'toggle');
+check('a day the reckoning could not be had does not take the message with it',
+  /yesterday\\u2019s DeskTime could not be read/.test(SRV)
+  || /yesterday’s DeskTime could not be read/.test(SRV), 'guarded');
+
+/* And the twin is signposted in both directions, since that is the only thing
+   keeping the two in step when somebody changes one of them. */
+check('each copy of the reckoning points at the other',
+  /src\/attendance\.html - deskSeen, deskOwedMinutes/.test(SRV)
+  && /test\/desk-mail\.test\.js/.test(SRV), 'signpost');
+
+const bad = results.filter(x => !x).length;
+console.log('\n' + (results.length - bad) + '/' + results.length + ' passed');
+process.exit(bad ? 1 : 0);

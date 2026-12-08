@@ -759,11 +759,93 @@ function noticeList(title, items, colour) {
 /* The daily attendance message. Everything above the table can be turned off
    or reworded from the portal: the note at the top, the three lists the banner
    shows, the picture of the record, and the line at the foot. */
+/* Yesterday, measured. The day's own figures say who was in and for how long;
+   this says what the day came to at the computer against what the day asked
+   for - which is a different question and the one the office keeps asking.
+
+   Both numbers are on the row, not the share they make: "6:55 of 7:45" cannot
+   be argued with, where "89%" invites the question what of. The bar is there
+   for the shape of the column at a glance, and a message that strips the
+   colours out loses nothing but the glance.
+
+   Laid out in nested tables with the widths on the cells, because that is the
+   only kind of bar Outlook will draw.
+
+   A name whose reading is a part of a night says so in its own words. Those
+   are the nights DeskTime filed under two dates - see deskSeen in the page -
+   and a row quietly missing from a list of nine is a question; a row that
+   explains itself is not. */
+const DESK_TRACK = '#C3CEDE';
+function deskBand(pct) {
+  if (pct > 100) return '#2E7D5B';
+  return pct >= 75 ? '#2F6FD0' : (pct >= 50 ? '#E0A93B' : '#C9594F');
+}
+function deskDayBlock(o) {
+  const rows = (o && o.rows) || [];
+  if (!rows.length) return '';
+  const th = 'font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;'
+           + 'color:' + SOFT + ';padding:0 8px 7px 0;';
+  const td = 'padding:7px 8px 7px 0;border-top:1px solid ' + LINE + ';';
+  const head = '<tr>'
+    + '<td style="' + th + '">Who</td>'
+    + '<td style="' + th + '">Shift</td>'
+    + '<td style="' + th + '">In &ndash; out</td>'
+    + '<td align="right" style="' + th + '">Day</td>'
+    + '<td style="' + th.replace('0 8px 7px 0', '0 0 7px') + '">DeskTime against the day\u2019s work</td>'
+    + '</tr>';
+  const body = rows.map(function (r) {
+    const times = r.away ? r.away
+                : (r['in'] ? (clock(r['in']) + ' \u2013 ' + (r.out ? clock(r.out) : 'no out'))
+                           : 'nothing recorded');
+    const timeCol = (!r.away && !r['in']) ? '#C0392B' : SOFT;
+    /* The reading, or the reason there is not one to use. */
+    let last;
+    if (r.desk > 0 && r.owed > 0) {
+      const fill = Math.max(2, Math.min(100, r.pct));
+      const rest = 100 - fill;
+      last = '<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;">'
+        + '<tr><td>'
+        +   '<table role="presentation" cellpadding="0" cellspacing="0" bgcolor="' + DESK_TRACK + '"'
+        +     ' style="width:100%;background:' + DESK_TRACK + ';border-radius:3px;"><tr>'
+        +     '<td bgcolor="' + deskBand(r.pct) + '" height="7" style="width:' + fill + '%;'
+        +       'background:' + deskBand(r.pct) + ';border-radius:3px;font-size:0;line-height:0;">&nbsp;</td>'
+        +     (rest > 0 ? '<td height="7" style="width:' + rest + '%;font-size:0;line-height:0;">&nbsp;</td>' : '')
+        +     '</tr></table>'
+        + '</td>'
+        + '<td width="108" align="right" style="padding-left:9px;white-space:nowrap;">'
+        +   '<b>' + esc(minsSaid(r.desk)) + '</b> <span style="color:' + SOFT + ';">of '
+        +   esc(minsSaid(r.owed)) + '</span></td></tr></table>'
+        + (r.spans ? '<div style="margin-top:3px;font-size:10.5px;color:' + SOFT + ';">'
+            + 'one night of work, read across two dates</div>' : '');
+    } else if (r.why) {
+      last = '<span style="color:#8891A0;">' + esc(r.why) + '</span>';
+    } else {
+      last = '<span style="color:#8891A0;">no reading for this day</span>';
+    }
+    return '<tr>'
+      + '<td style="' + td + '"><b>' + esc(r.name) + '</b></td>'
+      + '<td style="' + td + 'color:' + SOFT + ';white-space:nowrap;">' + esc(r.shift) + '</td>'
+      + '<td style="' + td + 'color:' + timeCol + ';white-space:nowrap;">' + esc(times) + '</td>'
+      + '<td align="right" style="' + td + (r.dur ? '' : 'color:#8891A0;') + '">'
+      +   esc(r.dur || '\u2014') + '</td>'
+      + '<td style="' + td.replace('7px 8px 7px 0', '7px 0') + '">' + last + '</td>'
+      + '</tr>';
+  }).join('');
+  return '<div style="margin:22px 0 0;">'
+    + '<div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;'
+    +   'color:' + SOFT + ';margin-bottom:9px;">Yesterday \u00b7 ' + esc(o.dateLabel || '') + '</div>'
+    + '<table role="presentation" cellpadding="0" cellspacing="0" '
+    +   'style="width:100%;border-collapse:collapse;font-size:12.5px;">'
+    + head + body + '</table>'
+    + (o.note ? ('<div style="margin-top:9px;font-size:11px;color:#8891A0;">' + esc(o.note) + '</div>') : '')
+    + '</div>';
+}
+
 function dailyEmail(o) {
   const rows = o.rows || [];
   const words = DEFAULT_TEXT.daily;
   const on = Object.assign({ tally: true, late: true, shifts: true, wfh: true, visits: true,
-                            table: true, shot: true }, o.sections || {});
+                            table: true, desk: true, shot: true }, o.sections || {});
   const count = function (st) { return rows.filter(function (r) { return r.state === st; }).length; };
   const body = [];
   /* How wide this message wants to be. The cards work it out from their own
@@ -1076,6 +1158,10 @@ function dailyEmail(o) {
         + '</div>');
     }
   }
+
+  /* Yesterday goes under today, not over it: today is the news and yesterday
+     is the context for it. */
+  if (on.desk && o.desk) body.push(deskDayBlock(o.desk));
 
   /* The record itself, in the message rather than only clipped to it. Mail
      clients will not render a picture built into the HTML, so it is served
