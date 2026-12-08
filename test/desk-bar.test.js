@@ -44,14 +44,25 @@ const DESK = {
   'Keshav Garg|2026-11-02': { i: '09:25', o: '18:30', w: 545, d: 350 },  // the middle
   'Habib|2026-11-02': { i: '09:00', o: '18:00', w: 540, d: 0 }           // seen, but nothing
 };
+/* The office whose allowance the bar is measured against: a nine-hour shift,
+   less a 45-minute lunch and two breaks of 15, is 7:45 of work. */
 const ctx = {
-  console, Math, String, Number, Object, Array,
+  console, Math, String, Number, Object, Array, Date, isNaN,
   deskTime: DESK,
   state: { deskBar: true },
+  LUNCH_BREAK_MIN: 45, BREAK1_MIN: 15, BREAK2_MIN: 15, BREAK_ALLOW_MIN: 75,
+  overrides: {}, halfDays: {}, officialLeaves: {},
+  getShift: () => '9:30-6:30',
+  getOfficialLeave: d => ctx.officialLeaves[d] || null,
+  getOverride: (e, d) => ctx.overrides[e + '|' + d] || null,
+  getHalfDay: (e, d) => ctx.halfDays[e + '|' + d] || null,
+  getSatPolicy: () => ({ mode: 'OFF', hours: 4 }),
+  hdQty: k => (k === 'SHORT' ? 0.25 : 0.5),
   fmtMin: m => Math.floor(m / 60) + ':' + ('0' + (m % 60)).slice(-2)
 };
 vm.createContext(ctx);
-['deskSeenMinutes', 'deskShare', 'deskBand', 'deskBarCell', 'deskBarRow']
+['pad2', 'toMin', 'parseShift', 'approvedMinutes', 'deskSeenMinutes', 'deskOwedMinutes',
+ 'deskShare', 'deskBand', 'deskBarCell', 'deskBarRow']
   .forEach(n => vm.runInContext(grab(APP, n), ctx));
 vm.runInContext('var DESK_TRACK = 125;', ctx);
 
@@ -68,20 +79,35 @@ check('and the hours a day from home is worth ask the same question',
   /function wfhSeenMinutes\(emp, dateStr\)\{\s*return deskSeenMinutes\(emp, dateStr\);/
     .test(APP.replace(/\r/g, '')), null);
 
-/* ---- what it is a share of ---- */
-const share = ctx.deskShare('Zafar Khan', '2026-11-02', 556);
-check('the share is of the day the record credits', share && share.pct === 85, share);
+/* ---- what it is a share of ----
+   The work the day asks for, not the span it was marked over. The record
+   credits a day in the building by its span because the person is there for
+   all of it, lunch included; DeskTime sees none of the lunch, so measuring
+   one against the other made everybody short by the length of their own
+   break. 470 minutes against the 556 marked read as 85%; against the 465 the
+   day actually asks for it is 101%. */
+const share = ctx.deskShare('Zafar Khan', '2026-11-02');
+check('the share is of the work the day asks for', share && share.pct === 101, share);
 check('with both figures kept, for the words on hover',
-  share && share.desk === 470 && share.marked === 556, share);
-check('a day with no marked hours has nothing to be a share of',
-  ctx.deskShare('Zafar Khan', '2026-11-02', 0) === null, null);
+  share && share.desk === 470 && share.owed === 465, share);
+check('a day that asks for no work has nothing to be a share of',
+  (function(){ ctx.officialLeaves['2026-11-02'] = { name: 'Diwali' };
+    const r = ctx.deskShare('Zafar Khan', '2026-11-02');
+    delete ctx.officialLeaves['2026-11-02'];
+    return r === null; })(), null);
 check('and a day DeskTime missed has nothing to share',
-  ctx.deskShare('Habib', '2026-11-02', 540) === null, null);
+  ctx.deskShare('Habib', '2026-11-02') === null, null);
+/* A part of the day taken off is a part of the day not owed. */
+check('a short leave is measured against what was left of the day',
+  (function(){ ctx.halfDays['Zafar Khan|2026-11-02'] = { kind: 'SHORT' };
+    const r = ctx.deskShare('Zafar Khan', '2026-11-02');
+    delete ctx.halfDays['Zafar Khan|2026-11-02'];
+    return r && r.owed === Math.round(465 * 0.75); })(), null);
 /* The bar is a share of the figure in the row above it - and it is taken
    before those cells are drawn, because whether they cover one line or two
    depends on the answer. */
-check('it is taken against the total that row shows',
-  /var share = dayStillOpen \? null : deskShare\(emp\.name, dateStr, durs\.totalMin\);/.test(APP), null);
+check('it is taken from the day itself, not from the span in the row above',
+  /var share = dayStillOpen \? null : deskShare\(emp\.name, dateStr\);/.test(APP), null);
 /* An hour into the morning the record credits an hour and the computer has
    been on for most of it: ninety per cent of nothing, or a thousand per cent
    where somebody punched in two minutes ago. Neither says anything about a
@@ -117,14 +143,14 @@ check('and carries the rule between people, so the column is not broken',
    full day reached - and every bar then read as less than it was, since a
    full day filled four fifths of the bar. */
 check('the fill is the share of the day, on a track that is the day',
-  /width:85\.0%/.test(cell), cell);
+  /width:100\.0%/.test(cell), cell);
 check('and there is no mark on it to read it short against',
   !/<u>/.test(cell) && !/\.desk-bar u\{/.test(APP), null);
 check('and the figures in words for anybody who hovers',
-  /title="At the computer 7:50 of 9:16 marked/.test(cell), cell.slice(0, 140));
-const over = ctx.deskBarCell(ctx.deskShare('Himanshu', '2026-11-02', 540), false);
+  /title="At the computer 7:50 of 7:45 of work/.test(cell), cell.slice(0, 140));
+const over = ctx.deskBarCell(ctx.deskShare('Himanshu', '2026-11-02'), false);
 check('a day past the mark says so in words as well as colour',
-  /longer than the day this record credits/.test(over), null);
+  /longer than the day asks for/.test(over), null);
 /* 104% of the day is 83% of a track that runs to 125, which is past the
    mark and short of the end - the bar says 'over' by crossing the mark, not
    by filling. */
@@ -136,7 +162,7 @@ check('a person with no figure gets an empty cell, not a bar of nothing',
 
 /* ---- the line, and when there is none ---- */
 const emps = [{ name: 'Zafar Khan' }, { name: 'Rahul Mishra' }, { name: 'Habib' }];
-const by = { 'Zafar Khan': share, 'Rahul Mishra': ctx.deskShare('Rahul Mishra', '2026-11-02', 357) };
+const by = { 'Zafar Khan': share, 'Rahul Mishra': ctx.deskShare('Rahul Mishra', '2026-11-02') };
 const row = ctx.deskBarRow(emps, by);
 /* Only the people with a figure are on the line. Everybody else's day covers
    both lines instead, so a day from home or a day on leave is one block of
@@ -190,30 +216,37 @@ check('nor is anything drawn before there is a table to draw into',
    actually decides anything on, and it said nothing about the computer. */
 {
   const wk = {
-    console, Math, String, Object, Array,
+    console, Math, String, Number, Object, Array, Date, isNaN,
     deskTime: DESK,
     state: { deskBar: true },
     fmtMin: ctx.fmtMin,
     /* Far enough ahead that every fixture day counts as finished. */
     todayISO_full: '2026-12-01',
     mondayOf: d => '2026-11-02',
-    getRecord: (e, d) => ({ 'in': '09:00', out: '18:00' }),
-    computeDurations: () => ({ totalMin: 540 })
+    LUNCH_BREAK_MIN: 45, BREAK1_MIN: 15, BREAK2_MIN: 15, BREAK_ALLOW_MIN: 75,
+    overrides: {}, halfDays: {}, officialLeaves: {},
+    getShift: () => '9:30-6:30',
+    getOfficialLeave: () => null,
+    getOverride: () => null,
+    getHalfDay: () => null,
+    getSatPolicy: () => ({ mode: 'OFF', hours: 4 }),
+    hdQty: k => (k === 'SHORT' ? 0.25 : 0.5)
   };
   vm.createContext(wk);
-  ['deskSeenMinutes', 'weekDeskShare', 'weekDeskSaid'].forEach(n => vm.runInContext(grab(APP, n), wk));
+  ['pad2', 'toMin', 'parseShift', 'approvedMinutes', 'deskSeenMinutes', 'deskOwedMinutes',
+   'weekDeskShare', 'weekDeskSaid'].forEach(n => vm.runInContext(grab(APP, n), wk));
   const dates = ['2026-11-02', '2026-11-03'];
   /* Only Zafar has a figure on the 2nd in this fixture, so the week is one day. */
   const share = wk.weekDeskShare('Zafar Khan', dates, '2026-11-02');
-  check('the week counts the days the clock and DeskTime both saw',
-    share && share.days === 1 && share.desk === 470 && share.marked === 540, share);
-  check('and says what share that is', share && share.pct === 87, share);
+  check('the week counts the days with a reading, against the work they ask for',
+    share && share.days === 1 && share.desk === 470 && share.owed === 465, share);
+  check('and says what share that is', share && share.pct === 101, share);
   check('a person DeskTime never saw has no week figure',
     wk.weekDeskShare('Nobody', dates, '2026-11-02') === null, null);
   const said = wk.weekDeskSaid(share);
   check('the week line says it in words, not as a bar',
-    /desk 7:50 of 9:00/.test(said) && !/desk-bar/.test(said), said);
-  check('with the share beside it', /87%/.test(said), said);
+    /desk 7:50 of 7:45/.test(said) && !/desk-bar/.test(said), said);
+  check('with the share beside it', /101%/.test(said), said);
   check('and quietly, since that line already says something else',
     /class="wk-desk"/.test(said), said);
   wk.state.deskBar = false;

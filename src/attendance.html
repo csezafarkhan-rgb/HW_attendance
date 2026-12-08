@@ -9741,14 +9741,57 @@ function buildExcelBackup(){
     var seen = deskTime[emp + '|' + dateStr];
     return (seen && seen.d > 0) ? Math.round(seen.d) : null;
   }
-  /* And what share that is of the day the record credits. Against the marked
-     day rather than the shift, because the marked day is the figure in the row
-     above the bar and the two must not disagree. Null where there is nothing
-     to compare - no desk figure, or no day to compare it against. */
-  function deskShare(emp, dateStr, markedMin){
+  /* The work a day asks for at a keyboard.
+
+     The record credits a day in the building by its span - nine hours, with
+     the lunch and the two breaks inside them, because the person is on the
+     premises for the whole of it. DeskTime measures none of that: nobody is
+     at the computer over lunch. Measured against the span, every single person
+     came out short by the length of their own break and the bar said so every
+     day, which is not a finding, it is an arithmetic mistake with a colour.
+
+     So the bar asks what a day asks for at the computer: the span less the
+     allowance the office has set on the Options panel. That is the same figure
+     a day from home has been owed since November, and it follows the setting
+     rather than a number written in here - change the lunch and every bar
+     moves with it.
+
+     Hours agreed for a day win, as they do everywhere, and are taken as the
+     work itself rather than a span to deduct a lunch from: an office that
+     agreed four hours agreed four hours of work. A Saturday is owed what that
+     person's Saturday policy says. And a part of the day taken off is a part
+     of the day not owed - a short leave is a quarter of it. */
+  function deskOwedMinutes(emp, dateStr){
+    var dow = new Date(dateStr+'T00:00:00').getDay();
+    if(dow === 0) return null;                          // Sunday
+    if(getOfficialLeave(dateStr)) return null;          // the office is shut
+    var ovA = getOverride(emp, dateStr);
+    if(ovA && ovA.cat === 'LEAVE') return null;         // the whole day is away
+    var sh = parseShift(getShift(emp, dateStr));
+    var full = sh.endMin - sh.startMin;
+    if(!(full > 0)) return null;
+    var work;
+    var agreed = approvedMinutes(emp, dateStr, full);
+    if(agreed !== null) work = agreed;
+    else if(dow === 6){
+      var sp = getSatPolicy(emp);
+      if(sp.mode === 'OFF') return null;
+      work = (sp.mode === 'WFH') ? Math.round((sp.hours || 0) * 60)
+                                 : Math.max(0, full - BREAK_ALLOW_MIN);
+    }
+    else work = Math.max(0, full - BREAK_ALLOW_MIN);
+    var hd = getHalfDay(emp, dateStr);
+    if(hd) work = Math.round(work * (1 - hdQty(hd.kind)));
+    return work > 0 ? work : null;
+  }
+  /* And what share of that work the computer actually saw. Null where there is
+     nothing to compare - no desk figure, or no work owed to compare it to. */
+  function deskShare(emp, dateStr){
     var desk = deskSeenMinutes(emp, dateStr);
-    if(desk === null || !markedMin || markedMin <= 0) return null;
-    return { desk: desk, marked: markedMin, pct: Math.round(desk / markedMin * 100) };
+    if(desk === null) return null;
+    var owed = deskOwedMinutes(emp, dateStr);
+    if(!owed || owed <= 0) return null;
+    return { desk: desk, owed: owed, pct: Math.round(desk / owed * 100) };
   }
   /* The bar itself. The track is the day, so a full day is a full bar; a
      reading past it has a colour of its own, since it is a different thing to
@@ -9761,9 +9804,9 @@ function buildExcelBackup(){
     var cls = 'desk-cell' + (startsBlock ? ' emp-block-start' : '');
     if(!share) return '<td class="' + cls + '" colspan="6"></td>';
     var fill = Math.min(100, share.pct);
-    var said = 'At the computer ' + fmtMin(share.desk) + ' of ' + fmtMin(share.marked)
-             + ' marked \u00b7 ' + share.pct + '%'
-             + (share.pct > 100 ? ' \u2014 longer than the day this record credits' : '');
+    var said = 'At the computer ' + fmtMin(share.desk) + ' of ' + fmtMin(share.owed)
+             + ' of work \u00b7 ' + share.pct + '%'
+             + (share.pct > 100 ? ' \u2014 longer than the day asks for' : '');
     return '<td class="' + cls + '" colspan="6" title="' + said + '">'
       + '<span class="desk-bar ' + deskBand(share.pct) + '">'
       + '<i style="width:' + fill.toFixed(1) + '%;"></i></span></td>';
@@ -9778,7 +9821,7 @@ function buildExcelBackup(){
      read as time not worked, which is a different claim altogether and not one
      this record can make. */
   function weekDeskShare(emp, dates, monday){
-    var desk = 0, marked = 0, days = 0;
+    var desk = 0, owed = 0, days = 0;
     dates.forEach(function(d){
       if(mondayOf(d) !== monday) return;
       /* A day still running is not a day to weigh. An hour in, the record
@@ -9788,23 +9831,26 @@ function buildExcelBackup(){
       if(d >= todayISO_full) return;
       var seen = deskSeenMinutes(emp, d);
       if(seen === null) return;
-      var rec = getRecord(emp, d);
-      if(!rec) return;
-      var tot = computeDurations(rec).totalMin;
-      if(!tot) return;
-      desk += seen; marked += tot; days++;
+      /* The same question the bar under each day asks, so the week is the sum
+         of the days above it rather than a second reckoning of them. A day
+         from home has no punches and still asks for work; it used to be left
+         out of this for want of a record, which is the one kind of day
+         DeskTime is the whole measure of. */
+      var w = deskOwedMinutes(emp, d);
+      if(!w) return;
+      desk += seen; owed += w; days++;
     });
-    if(!days || !marked) return null;
-    return { desk: desk, marked: marked, days: days, pct: Math.round(desk / marked * 100) };
+    if(!days || !owed) return null;
+    return { desk: desk, owed: owed, days: days, pct: Math.round(desk / owed * 100) };
   }
   /* The words for it. Not on a week the office has turned the bars off for:
      it is the same thing being said, a week at a time. */
   function weekDeskSaid(share){
     if(!share || !state.deskBar) return '';
     return ' <span class="wk-desk" title="Across the ' + share.days
-      + (share.days === 1 ? ' day' : ' days') + ' of this week the clock and DeskTime'
-      + ' both saw">\u00b7 desk ' + fmtMin(share.desk) + ' of ' + fmtMin(share.marked)
-      + ' \u00b7 ' + share.pct + '%</span>';
+      + (share.days === 1 ? ' day' : ' days') + ' of this week with a reading, against'
+      + ' the work those days ask for">\u00b7 desk ' + fmtMin(share.desk) + ' of '
+      + fmtMin(share.owed) + ' \u00b7 ' + share.pct + '%</span>';
   }
   /* The line under one day, or nothing at all where nobody on it has a figure:
      an empty line under every day would double the height of a month to say
@@ -20259,7 +20305,7 @@ function buildExcelBackup(){
              it, so the bar reads ninety per cent of nothing - or a thousand
              per cent where somebody punched in two minutes ago. Neither says
              anything about the day, which has not happened yet. */
-          var share = dayStillOpen ? null : deskShare(emp.name, dateStr, durs.totalMin);
+          var share = dayStillOpen ? null : deskShare(emp.name, dateStr);
           deskByEmp[emp.name] = share;
           var mine = share ? '' : RS;
           var hdFlag = getHalfDay(emp.name, dateStr);
