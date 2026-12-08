@@ -3414,6 +3414,25 @@ function minsClock(m) {
   const t = Math.abs(Math.round(+m || 0));
   return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
 }
+/* How long a day lasted, where the record does not say.
+
+   A day read off the punch file carries its own duration, which is the time
+   inside and not the span - the out-time between the punches has already been
+   taken off it. A day somebody typed carries an in and an out and nothing
+   else, and out less in is the whole of what that day is: there are no break
+   punches in it to take out. Both answer the one question the column asks, by
+   the best means the record allows, and it is the same thing the grid does.
+
+   On a shift that crosses midnight the out-time is the smaller number, so a
+   day is added to it before the subtraction - left alone, a nine-hour night
+   came out fifteen hours short. */
+function deskDaySaid(rec, overnight) {
+  if (rec && rec.dur) return String(rec.dur);
+  const a = deskClockMin(rec && rec['in']), b = deskClockMin(rec && rec.out);
+  if (!(rec && rec['in']) || !(rec && rec.out)) return '';
+  const mins = (b <= a && overnight) ? (b + 24 * 60 - a) : (b - a);
+  return mins > 0 ? minsClock(mins) : '';
+}
 /* "18:00-3:00" is how the office types a shift; it is not how anybody says
    one. Read through the same span reader the rest of this file uses, so a bare
    "6:30" at the end of a shift is the evening here as it is everywhere else. */
@@ -3476,7 +3495,7 @@ async function deskYesterday(orgId, day, names) {
     const ov = c.overrides[n + '|' + on];
     return { name: shown[n] || n, emp: n, shift: deskShiftSaid(sh),
              'in': rec['in'] || '', out: (rec.out && rec.out !== '-') ? rec.out : '',
-             dur: rec.dur || '',
+             dur: deskDaySaid(rec, deskShiftOf(c, n, on).overnight),
              away: ov && ov.cat === 'LEAVE' ? 'Leave'
                  : ov && ov.cat === 'WFH' ? 'From home'
                  : ov && ov.cat === 'VISIT' ? 'Visit' : '',

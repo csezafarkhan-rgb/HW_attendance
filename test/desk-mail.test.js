@@ -99,7 +99,7 @@ function srvWorld() {
   vm.createContext(ctx);
   ['parseShiftSpan', 'shiftFor', 'minsClock', 'deskDayAdd', 'deskClockMin',
    'deskStartsAtMidnight', 'deskRunsToMidnight', 'deskShiftOf', 'deskSeenOf',
-   'deskApprovedOf', 'deskOwedOf', 'deskShareOf', 'deskShiftSaid',
+   'deskApprovedOf', 'deskOwedOf', 'deskShareOf', 'deskShiftSaid', 'deskDaySaid',
    'deskLastWorkingDay'].forEach(
      n => vm.runInContext(grab(SRV, n), ctx));
   const assignments = {};
@@ -181,7 +181,11 @@ const ROWS = [
   { name: 'Habib', shift: '9:30-6:30', 'in': '09:07', out: '18:38', dur: '9:31',
     away: '', owed: 465, desk: 0, pct: 0, spans: false, why: '' },
   { name: 'Keshav Garg', shift: '9:30-6:30', 'in': '00:00', out: '', dur: '',
-    away: 'From home', owed: 465, desk: 348, pct: 75, spans: true, why: '' }
+    away: 'From home', owed: 465, desk: 348, pct: 75, spans: true, why: '' },
+  /* Five minutes at the computer on a full day in the office. A real row, and
+     the one that showed "5 min of 7:45" in a column of 7:45s. */
+  { name: 'Munish Dhamija', shift: '10:00-7:00', 'in': '11:58', out: '19:21', dur: '7:23',
+    away: '', owed: 465, desk: 5, pct: 1, spans: false, why: '' }
 ];
 const html = (function () {
   const ctx = { console, Math, String, Number, esc: s => String(s == null ? '' : s)
@@ -197,7 +201,7 @@ const html = (function () {
                   h = h % 12; if (h === 0) h = 12;
                   return h + ':' + ('0' + parseInt(p[1], 10)).slice(-2) + ' ' + ap; } };
   vm.createContext(ctx);
-  ['deskBand', 'deskDayBlock'].forEach(n => vm.runInContext(grab(MAIL, n), ctx));
+  ['deskBand', 'deskClock', 'deskDayBlock'].forEach(n => vm.runInContext(grab(MAIL, n), ctx));
   return ctx.deskDayBlock({ dateLabel: "Mon, 7 Dec' 2026", rows: ROWS, note: '3 more are hidden.' });
 })();
 
@@ -271,6 +275,37 @@ check('every row has a cell in every column',
     rows: html.split(/(?=<tr><td style="padding:7px)/).slice(1)
             .map(c => (c.match(/border-top:1px solid/g) || []).length) });
 
+/* The column has to read straight down, so every figure in it is hours and
+   minutes. "5 min" is the right words in a sentence and the wrong ones here. */
+check('a reading under the hour is still hours and minutes',
+  /<b>0:05<\/b> <span style="color:#5B6675;">of 7:45<\/span>/.test(html)
+  && !/5 min/.test(html),
+  html.slice(html.indexOf('Munish'), html.indexOf('Munish') + 700).match(/<b>[^<]*<\/b>[^<]*<span[^>]*>of [^<]*</) || 'munish');
+
+/* How long the day was, where the record does not say. Five of the ten people
+   on 7 December have no row in the punch file at all - their times come from a
+   hand-typed record, which carries an in and an out and no duration - and the
+   column was a dash for every one of them. */
+{
+  const w = srvWorld();
+  check('a day off the punch file keeps the duration the file worked out',
+    w.deskDaySaid({ 'in': '9:36', out: '18:38', dur: '7:43' }, false) === '7:43',
+    w.deskDaySaid({ 'in': '9:36', out: '18:38', dur: '7:43' }, false));
+  check('a day somebody typed is as long as the two times on it',
+    w.deskDaySaid({ 'in': '9:41', out: '18:30' }, false) === '8:49',
+    w.deskDaySaid({ 'in': '9:41', out: '18:30' }, false));
+  check('and a night that crosses midnight is not fifteen hours short',
+    w.deskDaySaid({ 'in': '17:48', out: '02:48' }, true) === '9:00',
+    w.deskDaySaid({ 'in': '17:48', out: '02:48' }, true));
+  check('a day with only one of the two times claims no length',
+    w.deskDaySaid({ 'in': '9:41', out: '' }, false) === ''
+    && w.deskDaySaid({ 'in': '', out: '18:30' }, false) === ''
+    && w.deskDaySaid(null, false) === '',
+    'half a day');
+  check('and the block asks for it rather than reading dur on its own',
+    /dur: deskDaySaid\(rec, deskShiftOf\(c, n, on\)\.overnight\)/.test(SRV), 'wired');
+}
+
 check('the note about who is left out is carried',
   /3 more are hidden\./.test(html), 'note');
 check('and nothing at all is drawn for an empty block',
@@ -278,7 +313,7 @@ check('and nothing at all is drawn for an empty block',
     const ctx = { console, Math, String, Number, esc: s => s, SOFT: '#5B6675', LINE: '#E6EBF4',
                   DESK_TRACK: '#C3CEDE', minsSaid: m => '' + m, clock: t => t };
     vm.createContext(ctx);
-    ['deskBand', 'deskDayBlock'].forEach(n => vm.runInContext(grab(MAIL, n), ctx));
+    ['deskBand', 'deskClock', 'deskDayBlock'].forEach(n => vm.runInContext(grab(MAIL, n), ctx));
     return ctx.deskDayBlock({ rows: [] }) === '' && ctx.deskDayBlock(null) === '';
   })(), 'empty');
 

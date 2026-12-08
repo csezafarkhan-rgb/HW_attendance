@@ -776,6 +776,14 @@ function noticeList(title, items, colour) {
    and a row quietly missing from a list of nine is a question; a row that
    explains itself is not. */
 const DESK_TRACK = '#C3CEDE';
+/* Hours and minutes, always, so the column reads straight down. minsSaid is
+   the right thing in a sentence - "5 min" - and the wrong thing in a column
+   where the figure above it is 7:45 and the one it is measured against is
+   7:45 as well. */
+function deskClock(m) {
+  const t = Math.abs(Math.round(+m || 0));
+  return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
+}
 function deskBand(pct) {
   if (pct > 100) return '#2E7D5B';
   return pct >= 75 ? '#2F6FD0' : (pct >= 50 ? '#E0A93B' : '#C9594F');
@@ -813,8 +821,8 @@ function deskDayBlock(o) {
         +     '</tr></table>'
         + '</td>'
         + '<td width="108" align="right" style="padding-left:9px;white-space:nowrap;">'
-        +   '<b>' + esc(minsSaid(r.desk)) + '</b> <span style="color:' + SOFT + ';">of '
-        +   esc(minsSaid(r.owed)) + '</span></td></tr></table>'
+        +   '<b>' + esc(deskClock(r.desk)) + '</b> <span style="color:' + SOFT + ';">of '
+        +   esc(deskClock(r.owed)) + '</span></td></tr></table>'
         + (r.spans ? '<div style="margin-top:3px;font-size:10.5px;color:' + SOFT + ';">'
             + 'one night of work, read across two dates</div>' : '');
     } else if (r.why) {
