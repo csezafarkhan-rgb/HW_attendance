@@ -200,7 +200,7 @@ check('and a test send sends all three, not the first',
 
 /* ---- addressed alike, because they are the same kind of news ---- */
 check('who hears about somebody\u2019s own day is worked out in one place',
-  /async function selfMarkedAudience\(orgId, settings, names\) \{/.test(SRV), null);
+  /async function selfMarkedAudience\(orgId, settings, names, which\) \{/.test(SRV), null);
 check('and the part-day one, which has addresses of its own, in another',
   /async function partTakenAudience\(orgId, settings, names\) \{/.test(SRV), null);
 /* On the Cc. The addresses the office typed are the ones it addressed, and a
@@ -212,8 +212,14 @@ check('and never added to the addresses the office typed',
 check('the late mark asks for its audience rather than working one out',
   /const \{ to, cc \} = await selfMarkedAudience\(orgId, settings, marks\.map\(m => m\.empName\)\);/
     .test(SRV), null);
-check('so does the shift change',
-  /const \{ to, cc \} = await selfMarkedAudience\(orgId, settings, moves\.map\(m => m\.empName\)\);/
+/* Each of them names which message it is, because each may be addressed on
+   its own now - and where the office has named nobody they all come back with
+   the same answer, which is what they had before. */
+check('so does the shift change, saying which message it is',
+  /const \{ to, cc \} = await selfMarkedAudience\(orgId, settings, moves\.map\(m => m\.empName\), 'shift'\);/
+    .test(SRV), null);
+check('and so does a day out on a visit',
+  /const \{ to, cc \} = await selfMarkedAudience\(orgId, settings, visits\.map\(v => v\.empName\), 'visit'\);/
     .test(SRV), null);
 check('and so does a part of a day taken',
   /const \{ to, cc \} = await partTakenAudience\(orgId, settings, items\.map\(m => m\.empName\)\);/

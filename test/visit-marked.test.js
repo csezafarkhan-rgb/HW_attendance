@@ -169,21 +169,26 @@ const build = over => mailer.visitEmail(Object.assign({
 /* ---------------- the office can word it ---------------- */
 {
   check('the settings carry words of their own for it',
-    /visit: \{ subject: '', intro: '', footer: '' \}/.test(SRV)
+    /visit: \{ to: \[\], cc: \[\], subject: '', intro: '', footer: '' \}/.test(SRV)
       && /const vs = isPlainObject\(ex\.visit\) \? ex\.visit : \{\};/.test(SRV), null);
+  check('and addresses of its own, so it need not follow the others',
+    /to: boxes\(vs\.to\), cc: boxes\(vs\.cc\)/.test(SRV), null);
   check('and the sign-off follows the Leave tab like the rest',
     /s\.excused\.visit\.footer = theirs\(s\.excused\.visit\.footer\);/.test(SRV), null);
-  check('the panel has the three boxes, and saves them',
+  check('the panel has its boxes, wording and addresses alike, and saves them',
     /id="emVsSubject"/.test(APP) && /id="emVsIntro"/.test(APP) && /id="emVsFooter"/.test(APP)
-      && /visit: \{ subject: document\.getElementById\('emVsSubject'\)\.value\.trim\(\)/.test(APP),
+      && /id="emVsTo"/.test(APP) && /id="emVsCc"/.test(APP)
+      && /visit: \{ to: list\('emVsTo'\), cc: list\('emVsCc'\),/.test(APP),
     null);
   check('the words it comes with are shown in the boxes, not hidden behind them',
     /W\.visitMark = W\.visitMark \|\| \{\};/.test(APP)
       && /var vs = ex\.visit \|\| \{\}, D = W\.visitMark \|\| \{\};/.test(APP), null);
   check('and the card says four things now, not three',
     /Four things somebody can put on their/.test(APP), null);
-  check('the sample card shows it, so it can be read before anybody goes anywhere',
-    /add\(selfAud, mailer\.visitEmail\(\{/.test(SRV), null);
+  check('the sample card shows it, where it would really go, so it can be read '
+      + 'before anybody goes anywhere',
+    /add\(await selfMarkedAudience\(orgId, settings, \[name\], 'visit'\), mailer\.visitEmail\(\{/.test(SRV),
+    null);
 }
 {
   const d = mailer.DEFAULT_TEXT && mailer.DEFAULT_TEXT.visitMark;

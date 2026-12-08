@@ -278,10 +278,14 @@ function grab(src, name) {
   check('each of the two is told in its own words, to the same people',
     APP.indexOf('id="emShSubject"') > -1 && APP.indexOf('id="emShIntro"') > -1
     && APP.indexOf('id="emShFooter"') > -1
-    && APP.indexOf('the same people, a different message') > -1);
+    && APP.indexOf('its own message, and its own people if you name them') > -1);
   check('and the shift words are stored under the same setting',
-    /shift: \{ subject: document\.getElementById\('emShSubject'\)/.test(APP)
-    && /shift: \(function \(\) \{[\s\S]{0,260}clip\(sh\.subject, 200\)/.test(SRV));
+    /shift: \{ to: list\('emShTo'\), cc: list\('emShCc'\),\s*\r?\n?\s*subject: document\.getElementById\('emShSubject'\)/.test(APP)
+    && /shift: \(function \(\) \{[\s\S]{0,320}clip\(sh\.subject, 200\)/.test(SRV));
+  /* And addresses of its own beside them, blank until the office types some. */
+  check('with address boxes of its own',
+    APP.indexOf('id="emShTo"') > -1 && APP.indexOf('id="emShCc"') > -1
+    && /to: boxes\(sh\.to\), cc: boxes\(sh\.cc\)/.test(SRV));
   /* The wording, which every other message here lets the office set. */
   check('its words can be set like every other message’s',
     APP.indexOf('id="emExcSubject"') > -1 && APP.indexOf('id="emExcIntro"') > -1

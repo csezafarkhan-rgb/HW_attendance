@@ -798,8 +798,14 @@ body{
    A panel holding a table of a dozen people and five boxes of wording has no
    one right height, and the one worked out here is somebody else's guess at
    it. resize wants an overflow of its own or the browser draws no grip. */
-.em-dropdown{ min-width:330px; width:560px; max-width:calc(100vw - 32px);
-              min-height:220px; resize:both; overflow:auto; }
+/* Wider and taller than it was, and opened in the middle of the screen rather
+   than hanging off its button: it holds eight tabs of addresses and wording
+   now, and 560px of it read as a letterbox with everything scrolling inside.
+   Still a window - the grip in the corner still works, and a size somebody
+   drags it to is theirs for as long as it is open. */
+.em-dropdown{ min-width:330px; width:min(780px, calc(100vw - 32px)); max-width:calc(100vw - 32px);
+              min-height:260px; height:min(80vh, 820px); max-height:calc(100vh - 32px);
+              resize:both; overflow:auto; }
 .em-pane{ padding:2px; font-size:12.5px; color:var(--ink); }
 .em-appr-wrap{ max-height:260px; overflow:auto; border:1px solid var(--line); border-radius:8px; margin:4px 0 2px; }
 /* The heading row stays put while the names scroll under it, and "under" is
@@ -2156,7 +2162,6 @@ td.out-cell.provisional{background:transparent;color:var(--ink-dim);}
 .hd-pill.full{background:#fff;color:#000;border:1px solid #ddd;}
 /* Excused early finish reads like an excused late arrival: the same blue. */
 .early-excused{background:var(--late-exc) !important;}
-td.in-cell.alert, td.out-cell.alert{background:var(--alert);color:#fff;font-weight:700;}
 td.in-cell.mispunch, td.out-cell.mispunch{outline:2px dashed #D9622E;outline-offset:-2px;background:#FCEAE0;}
 
 tr.week-summary-row td{
@@ -2228,6 +2233,29 @@ td.in-cell.manual-entry.late{background:var(--late);}
 td.in-cell.manual-entry.late-excused{background:var(--late-exc);}
 td.out-cell.manual-entry.early{background:var(--early);}
 td.out-cell.manual-entry.early-excused{background:var(--late-exc);}
+/* A day with no out time at all, which is what the alert says.
+
+   It was written as a pair - white letters on the alert red - and declared
+   above the tints that follow it, so every one of them replaced the ground
+   and left the white text standing on it. A hand-entered day came out white
+   on #E6ECF7 and could not be read at all; a late one came out white on the
+   late yellow and was not much better. The times were on the record the whole
+   time. Nobody could see them.
+
+   So it is written last and it names both halves, and it carries the weight
+   to beat an excused mark, which sets its own ground with !important. Which
+   is also the right reading of the day: a late arrival is a measurement of a
+   day that was worked, and a day with no closing punch has not been finished
+   - that is the louder fact, and it is the one the correction exists to fix.
+   The italics of a hand-entered day survive it, so where the figure came from
+   is still legible.
+
+   Not var(--alert): white on that red is 2.98 to 1, and on the theme's own
+   reading of it 3.91 - under the 4.5 that small text needs either way. It has
+   been that faint everywhere it is used with white; here it is a time
+   somebody has to read, so it takes the deeper red the panel already uses for
+   a thing gone wrong, where white carries at 5.2. */
+td.in-cell.alert, td.out-cell.alert{ background:#C0392B !important; color:#fff; font-weight:700; }
 td.dur-cell.half{color:#8A5A0E;font-weight:700;}
 td.dur-cell.short{position:relative;}
 td.dur-cell.short::after{
@@ -13579,9 +13607,9 @@ function buildExcelBackup(){
       +   'own day without being asked: a late arrival answered for, the hours they are working '
       +   'today, a day spent out on a visit, and part of the day taken off. All four count the '
       +   'moment they are made, and each is told in its own words — with whoever made the '
-      +   'mark copied in, so nobody is told about somebody’s own day behind their back. The '
-      +   'first three go to the same people; a part day taken is leave, so it has addresses of '
-      +   'its own below.</div>'
+      +   'mark copied in, so nobody is told about somebody’s own day behind their back. Each '
+      +   'can be sent to its own people: name nobody and it goes where the first one goes, so an '
+      +   'office that wants one list types it once.</div>'
       + (function(){
           var ex = s.excused || {}, fin = ex.final !== false;
           /* Who gives the final word on leave, as that pane has it now. Shown
@@ -13632,7 +13660,13 @@ function buildExcelBackup(){
                 var sh = ex.shift || {}, D = W.shiftChange || {};
                 return '<div class="em-lab" style="margin-top:14px;padding-top:11px;'
                   +   'border-top:1px solid var(--line);">When somebody sets their own hours for a day '
-                  +   '<span>the same people, a different message</span></div>'
+                  +   '<span>its own message, and its own people if you name them</span></div>'
+                  + '<div class="em-lab">To <span>blank: the people above</span></div>'
+                  + '<div class="em-row"><input type="text" id="emShTo" placeholder="comma separated"'
+                  +   ' value="' + mailEscape((sh.to || []).join(', ')) + '"></div>'
+                  + '<div class="em-lab">Cc</div>'
+                  + '<div class="em-row"><input type="text" id="emShCc" placeholder="comma separated"'
+                  +   ' value="' + mailEscape((sh.cc || []).join(', ')) + '"></div>'
                   + '<div class="em-lab">Subject <span>{who} {date} {n} {org}</span></div>'
                   + '<div class="em-row"><input type="text" id="emShSubject" value="'
                   +   mailEscape(text(sh.subject, D.subject)) + '"></div>'
@@ -13650,7 +13684,13 @@ function buildExcelBackup(){
                 var vs = ex.visit || {}, D = W.visitMark || {};
                 return '<div class="em-lab" style="margin-top:14px;padding-top:11px;'
                   +   'border-top:1px solid var(--line);">When somebody marks a day out on a visit '
-                  +   '<span>the same people again, and where they went</span></div>'
+                  +   '<span>its own people too, and where they went</span></div>'
+                  + '<div class="em-lab">To <span>blank: the people above</span></div>'
+                  + '<div class="em-row"><input type="text" id="emVsTo" placeholder="comma separated"'
+                  +   ' value="' + mailEscape((vs.to || []).join(', ')) + '"></div>'
+                  + '<div class="em-lab">Cc</div>'
+                  + '<div class="em-row"><input type="text" id="emVsCc" placeholder="comma separated"'
+                  +   ' value="' + mailEscape((vs.cc || []).join(', ')) + '"></div>'
                   + '<div class="em-lab">Subject <span>{who} {date} {n} {org}</span></div>'
                   + '<div class="em-row"><input type="text" id="emVsSubject" value="'
                   +   mailEscape(text(vs.subject, D.subject)) + '"></div>'
@@ -14534,10 +14574,12 @@ function buildExcelBackup(){
                    subject: document.getElementById('emExcSubject').value.trim(),
                    intro: document.getElementById('emExcIntro').value,
                    footer: document.getElementById('emExcFooter').value,
-                   shift: { subject: document.getElementById('emShSubject').value.trim(),
+                   shift: { to: list('emShTo'), cc: list('emShCc'),
+                            subject: document.getElementById('emShSubject').value.trim(),
                             intro: document.getElementById('emShIntro').value,
                             footer: document.getElementById('emShFooter').value },
-                   visit: { subject: document.getElementById('emVsSubject').value.trim(),
+                   visit: { to: list('emVsTo'), cc: list('emVsCc'),
+                            subject: document.getElementById('emVsSubject').value.trim(),
                             intro: document.getElementById('emVsIntro').value,
                             footer: document.getElementById('emVsFooter').value },
                    part: { to: list('emPtTo'), cc: list('emPtCc'),
@@ -14798,7 +14840,7 @@ function buildExcelBackup(){
       e.stopPropagation();
       var opening = !dd.classList.contains('open');
       dd.classList.toggle('open');
-      if(opening){ renderEmailDropdown(); positionDropdown(btn, dd); }
+      if(opening){ renderEmailDropdown(); centreDropdown(dd); }
     });
     dd.addEventListener('click', function(e){ e.stopPropagation(); });
     /* The panel closed on any click it had not stopped itself, and a dropdown
@@ -18123,6 +18165,23 @@ function buildExcelBackup(){
     });
   }
   // Position dropdown below button when it opens
+  /* The settings are a window, not a menu hanging off a button. Anchored under
+     the button it ran off the bottom of a short screen and sat against the
+     right edge of a wide one; in the middle it is where the eye already is and
+     the same distance from every corner. */
+  function centreDropdown(dropdown){
+    if(!dropdown || !dropdown.classList.contains('open')) return;
+    var top = Math.max(12, Math.round(window.innerHeight * 0.06));
+    dropdown.style.position = 'fixed';
+    dropdown.style.right = 'auto';
+    dropdown.style.left = '50%';
+    dropdown.style.transform = 'translateX(-50%)';
+    dropdown.style.top = top + 'px';
+    /* Never taller than the screen it is drawn on, whatever it has been
+       dragged to - a window whose foot is off the bottom cannot be dragged
+       back by its own corner. */
+    dropdown.style.maxHeight = 'calc(100vh - ' + (top + 16) + 'px)';
+  }
   function positionDropdown(button, dropdown) {
     if(dropdown.classList.contains('open')) {
       var rect = button.getBoundingClientRect();

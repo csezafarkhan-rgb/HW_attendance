@@ -2451,8 +2451,8 @@ const MAIL_DEFAULTS = {
      are used instead; with neither, nothing is sent rather than the news going
      somewhere nobody chose. */
   excused: { final: true, to: [], cc: [], subject: '', intro: '', footer: '',
-             shift: { subject: '', intro: '', footer: '' },
-             visit: { subject: '', intro: '', footer: '' } }
+             shift: { to: [], cc: [], subject: '', intro: '', footer: '' },
+             visit: { to: [], cc: [], subject: '', intro: '', footer: '' } }
 };
 const NO_ADDRESS = 'No admin account has an email address on it. Add one in Users, or type an address in the box below.';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -2538,6 +2538,10 @@ async function mailSettings(orgId) {
       .filter(x => EMAIL_RE.test(x)).slice(0, 20),
     subject: clip(pn.subject, 200), intro: clip(pn.intro, 2000), footer: clip(pn.footer, 2000)
   };
+  /* An address box, read the way every other one here is read. Written down
+     once because four of them now say the same thing. */
+  const boxes = v => (Array.isArray(v) ? v : []).map(x => String(x).trim())
+    .filter(x => EMAIL_RE.test(x)).slice(0, 20);
   const ex = isPlainObject(s.excused) ? s.excused : {};
   s.excused = {
     final: ex.final !== false,
@@ -2549,9 +2553,14 @@ async function mailSettings(orgId) {
     /* The same addresses, a different message: a day somebody moved their own
        hours for is not a day they were excused for being late, and the office
        wanted each to read as what it is. */
+    /* Addresses of its own, left blank by every office that has not wanted
+       them: who should hear that somebody moved their hours for a day is not
+       always who hears they came in late, and an office that says so should
+       not have to say it by moving the other message too. */
     shift: (function () {
       const sh = isPlainObject(ex.shift) ? ex.shift : {};
-      return { subject: clip(sh.subject, 200), intro: clip(sh.intro, 2000), footer: clip(sh.footer, 2000) };
+      return { to: boxes(sh.to), cc: boxes(sh.cc),
+               subject: clip(sh.subject, 200), intro: clip(sh.intro, 2000), footer: clip(sh.footer, 2000) };
     })(),
     /* And a day spent out of the building, which is the same kind of news
        again and reads as something else entirely: where they went, and that
@@ -2559,7 +2568,8 @@ async function mailSettings(orgId) {
        same person saying something about their own day. */
     visit: (function () {
       const vs = isPlainObject(ex.visit) ? ex.visit : {};
-      return { subject: clip(vs.subject, 200), intro: clip(vs.intro, 2000), footer: clip(vs.footer, 2000) };
+      return { to: boxes(vs.to), cc: boxes(vs.cc),
+               subject: clip(vs.subject, 200), intro: clip(vs.intro, 2000), footer: clip(vs.footer, 2000) };
     })(),
     /* And a third: a short leave or a half day somebody took for themselves.
        Same reason the shift words are kept apart - it is a different piece of
@@ -4120,11 +4130,19 @@ async function alsoTheirApprovers(orgId, into, names, already) {
    alike because they are the same kind of news. Worked out here rather than
    three times over, so the preview and the thing it previews cannot disagree
    and the office is never shown a list the real message does not use. */
-async function selfMarkedAudience(orgId, settings, names) {
-  const to = settings.excused.final
-    ? (await mailRecipients(orgId, settings, 'leave')).slice()
-    : (settings.excused.to || []).slice();
-  const cc = (settings.excused.cc || []).filter(a => to.indexOf(a) < 0);
+async function selfMarkedAudience(orgId, settings, names, which) {
+  /* The message's own addresses where the office has typed them, and the ones
+     these messages share where it has not. Naming its own is the office
+     saying who should hear this particular thing, so nothing is added to that
+     list afterwards - the same bargain the part-day message has kept since it
+     got addresses of its own. */
+  const mine = which ? (settings.excused[which] || {}) : {};
+  const own = (mine.to || []).length ? mine : null;
+  const to = own ? own.to.slice()
+    : (settings.excused.final
+        ? (await mailRecipients(orgId, settings, 'leave')).slice()
+        : (settings.excused.to || []).slice());
+  const cc = ((own ? own.cc : settings.excused.cc) || []).filter(a => to.indexOf(a) < 0);
   /* On the Cc, not the TO.
 
      Whoever the office typed into the box is who the message is addressed to
@@ -4135,7 +4153,9 @@ async function selfMarkedAudience(orgId, settings, names) {
      Nothing is lost by copying them instead: there are no buttons on any of
      these, so the TO line carries no authority here the way it does on a
      leave request. They are being told either way. */
-  await alsoTheirApprovers(orgId, cc, names, to);
+  /* Named its own people, the office has said who hears it; copying somebody
+     else in would be this deciding otherwise. */
+  if (!own) await alsoTheirApprovers(orgId, cc, names, to);
   return { to, cc };
 }
 /* And the third of them, which has addresses of its own: a part of a day
@@ -4439,7 +4459,7 @@ async function notifyShiftChange(orgId, moves) {
   try {
     if (!mailer.ready() || !moves || !moves.length) return;
     const settings = await mailSettings(orgId);
-    const { to, cc } = await selfMarkedAudience(orgId, settings, moves.map(m => m.empName));
+    const { to, cc } = await selfMarkedAudience(orgId, settings, moves.map(m => m.empName), 'shift');
     if (!to.length) return;
     const kv = await sharedKeys(orgId, ['companyInfo', 'empNames', 'shiftAssignments']);
     const shownNames = parseJson(kv.empNames) || {};
@@ -4477,7 +4497,7 @@ async function notifyVisitMark(orgId, visits) {
   try {
     if (!mailer.ready() || !visits || !visits.length) return;
     const settings = await mailSettings(orgId);
-    const { to, cc } = await selfMarkedAudience(orgId, settings, visits.map(v => v.empName));
+    const { to, cc } = await selfMarkedAudience(orgId, settings, visits.map(v => v.empName), 'visit');
     if (!to.length) return;
     const kv = await sharedKeys(orgId, ['companyInfo', 'empNames']);
     const shownNames = parseJson(kv.empNames) || {};
@@ -5337,7 +5357,7 @@ app.post('/api/mail/leave-sample', requireRole('admin'), async (req, res) => {
                 note: sampleNote }]
     }));
     const sh = words.shift || {};
-    add(selfAud, mailer.shiftEmail({
+    add(await selfMarkedAudience(orgId, settings, [name], 'shift'), mailer.shiftEmail({
       mark: await markUrlFor(orgId),
       orgName: orgNameOf(kv.companyInfo), siteUrl: mailer.baseUrl(),
       subject: sh.subject, intro: sh.intro, footer: sh.footer,
@@ -5345,7 +5365,7 @@ app.post('/api/mail/leave-sample', requireRole('admin'), async (req, res) => {
                 note: sampleNote }]
     }));
     const vs = words.visit || {};
-    add(selfAud, mailer.visitEmail({
+    add(await selfMarkedAudience(orgId, settings, [name], 'visit'), mailer.visitEmail({
       mark: await markUrlFor(orgId),
       orgName: orgNameOf(kv.companyInfo), siteUrl: mailer.baseUrl(),
       subject: vs.subject, intro: vs.intro, footer: vs.footer,
