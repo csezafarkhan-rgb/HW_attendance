@@ -2464,7 +2464,20 @@ td.punches-cell{font-family:'IBM Plex Mono',monospace;font-weight:600;}
    span of days - do not fit a half. */
 .ew-col.wide{margin-bottom:10px;}
 .ew-h.decide{background:#E3F6EC;color:#0A7A42;}
-.ew-b.g{background:#0A7A42;border-color:#0A7A42;color:#fff;}
+/* Green, as .ok and not as .g: .ew-i .g is the row’s own text block, two
+   classes against .ew-b’s one, so every button that carried g was handed
+   the text block’s flex:1 and swallowed the whole row. Approve stretched
+   the width of the card; Reject, being .r, did not, and the pair read as a
+   recommendation. One letter of a class name, and nothing in either rule
+   looked wrong on its own. */
+.ew-b.ok{background:#0A7A42;border-color:#0A7A42;color:#fff;}
+/* One width for both answers. A yes that is three times the size of a no is
+   a thumb landing on it, and this is the press that marks somebody’s days. */
+.ew-b.act{min-width:88px;text-align:center;}
+/* How long the leave is, where the eye already is - beside the buttons,
+   not buried in the line. */
+.ew-len{flex:none;font-size:10px;font-weight:800;padding:2px 7px;
+  border-radius:999px;background:#EEF2F8;color:#4A5768;white-space:nowrap;}
 .ew-see{padding:2px 11px 11px;border-top:1px solid var(--line);background:var(--panel-2);font-size:12px;line-height:1.55;}
 .ew-see dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:9px 0 0;}
 .ew-see dt{color:var(--ink-dim);font-size:11px;font-weight:700;}
@@ -23229,9 +23242,30 @@ function buildExcelBackup(){
     var cls = n >= EW_OVERDUE_DAYS ? 'hot' : 'warm';
     return '<span class="ew-age ' + cls + '">' + n + (n === 1 ? ' day' : ' days') + '</span>';
   }
+  /* A day with the day of the week on it. "9 Dec" is a date; "Wed, 9 Dec" is
+     a day somebody is asking to be away, and whether the office can spare
+     them that day is the question being decided. Nobody holds the calendar
+     in their head well enough to do that conversion while deciding. */
+  function ewDayWords(iso, tight){
+    var s = fmtDayShortish(iso), w = '';
+    try{ w = weekdayName(iso).slice(0, 3); }catch(e){ w = ''; }
+    if(!w) return s;
+    return tight ? (w + ' ' + s) : (w + ', ' + s);
+  }
   function ewSpan(from, to){
-    var s = fmtDayShortish(from);
-    return (to && to !== from) ? (s + ' \u2192 ' + fmtDayShortish(to)) : s;
+    return (to && to !== from)
+      ? (ewDayWords(from, true) + ' \u2192 ' + ewDayWords(to, true))
+      : ewDayWords(from, false);
+  }
+  /* How much time is being asked for. The row said the dates and left the
+     arithmetic to whoever read it: one day off and a fortnight off looked
+     alike until the request was opened. The kind tag says what sort of
+     leave it is, so this says only what the tag does not. */
+  function ewHowLong(it){
+    if(it.type === 'PUNCH' || it.type === 'SHORT' || it.type === 'THREEQ') return '';
+    if(it.half) return it.half === 'PM' ? 'second half' : 'first half';
+    var d = it.days > 0 ? it.days : 1;
+    return d === 1 ? '1 day' : (d + ' days');
   }
   function fmtDayShortish(iso){
     try{ return dayInWords(iso).replace(/\u2019 \d{4}$/, ''); }catch(e){ return iso; }
@@ -23257,11 +23291,9 @@ function buildExcelBackup(){
          not midnight. */
       bits.push('in ' + (it.punchIn ? fmtTime(it.punchIn) : 'unchanged')
               + ', out ' + (it.punchOut ? fmtTime(it.punchOut) : 'unchanged'));
-    } else if(it.half){
-      bits.push(it.half === 'PM' ? 'second half' : 'first half');
-    } else if(it.days > 1){
-      bits.push(it.days + ' days');
     }
+    /* How long it is and which half of the day are on the row itself now,
+       as a mark of their own, so they are not said twice. */
     if(it.passedBy) bits.push('passed on by ' + it.passedBy);
     return bits.join(' · ');
   }
@@ -23301,7 +23333,7 @@ function buildExcelBackup(){
       + '<textarea id="ewSay" rows="2" maxlength="500" placeholder="'
       +   (yes ? 'e.g. Enjoy the break' : 'e.g. We are short-handed that week') + '"></textarea>'
       + '<div class="row">'
-      +   '<button type="button" class="ew-b ' + (yes ? 'g' : 'r') + '" data-ew-go="'
+      +   '<button type="button" class="ew-b ' + (yes ? 'ok' : 'r') + '" data-ew-go="'
       +     shotEsc(it.id) + '" data-ew-goact="' + (yes ? 'approve' : 'reject') + '">Yes, '
       +     (yes ? 'approve' : 'reject') + '</button>'
       +   '<button type="button" class="ew-b" data-ew-drop="1">Cancel</button>'
@@ -23432,20 +23464,25 @@ function buildExcelBackup(){
     var decideRows = decide.map(function(it){
       var t = ewDecideTag(it);
       var open = (EW_SEE === it.id), asking = (EW_ASK && EW_ASK.id === it.id);
+      var len = ewHowLong(it);
       return '<div class="ew-i"><span class="ew-tag ' + t.cls + '">' + shotEsc(t.txt) + '</span>'
-        + '<div class="g"><b>' + shotEsc(it.who) + '</b> · '
-        +   shotEsc(ewSpan(it.from, it.to))
-        +   '<div class="sub">' + shotEsc(ewDecideSub(it)) + '</div></div>'
-        + ewAge(ewDaysSince(it.asked || it.from))
+        + '<div class="g"><b>' + shotEsc(it.who) + '</b>'
+        +   '<div class="sub">' + shotEsc(ewSpan(it.from, it.to)) + ' · '
+        +   shotEsc(ewDecideSub(it)) + '</div></div>'
+        /* How long, beside the answer rather than inside the line. The age of
+           it is already said in words under the name - a second pill reading
+           “4 days” next to one reading “2 days” is two different
+           measures wearing the same clothes. */
+        + (len ? ('<span class="ew-len">' + shotEsc(len) + '</span>') : '')
         + '<button type="button" class="ew-b" data-ew-open="' + shotEsc(it.id) + '">'
         +   (open ? 'Close' : 'See it') + '</button>'
         /* While the question is on screen the two buttons come off it: the
            answer is given in the box, and a second Approve beside it would be
            a second way to do the one thing that cannot be undone from here. */
         + (asking ? ''
-            : '<button type="button" class="ew-b g" data-ew-act="approve" data-ew-id="'
+            : '<button type="button" class="ew-b ok act" data-ew-act="approve" data-ew-id="'
               + shotEsc(it.id) + '">Approve</button>'
-              + '<button type="button" class="ew-b r" data-ew-act="reject" data-ew-id="'
+              + '<button type="button" class="ew-b r act" data-ew-act="reject" data-ew-id="'
               + shotEsc(it.id) + '">Reject</button>')
         + '</div>'
         + (open ? ewSeeBox(it) : '')

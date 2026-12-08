@@ -221,8 +221,9 @@ vm.runInContext('async ' + grab(SRV, 'approvalsFor'), srvCtx);
     pad2: n => ('0' + n).slice(-2)
   };
   vm.createContext(appCtx);
-  ['shotEsc', 'fmtTime', 'fmtDayShortish', 'ewSpan', 'ewDaysSince', 'ewDecideTag',
-   'ewDecideSub', 'ewSeeBox', 'ewAskBox'].forEach(n => vm.runInContext(grab(APP, n), appCtx));
+  ['shotEsc', 'fmtTime', 'weekdayName', 'fmtDayShortish', 'ewDayWords', 'ewSpan',
+   'ewHowLong', 'ewDaysSince', 'ewDecideTag', 'ewDecideSub', 'ewSeeBox', 'ewAskBox']
+    .forEach(n => vm.runInContext(grab(APP, n), appCtx));
 
   const CARD = { id: 'a', who: 'Keshav Garg', type: 'Sick', kind: 'Sick leave',
                  from: '2026-11-12', to: '2026-11-13', days: 2, half: '', status: 'pending',
@@ -239,8 +240,35 @@ vm.runInContext('async ' + grab(SRV, 'approvalsFor'), srvCtx);
      there reads as midnight to anybody who does not already know. */
   check('a correction with one end open says the other is unchanged',
     /in 9:41 AM, out unchanged/.test(appCtx.ewDecideSub(PUNCH)), appCtx.ewDecideSub(PUNCH));
-  check('a leave line says how long it is',
-    /2 days/.test(appCtx.ewDecideSub(CARD)), appCtx.ewDecideSub(CARD));
+  /* How long it is, as its own mark beside the answer. It used to be a
+     fragment of the sub-line, and only when it ran past a single day - so a
+     one-day request said nothing at all about its length and read the same
+     as a fortnight until somebody opened it. */
+  check('a leave says how long it is, a day as plainly as a fortnight',
+    appCtx.ewHowLong(CARD) === '2 days'
+    && appCtx.ewHowLong(Object.assign({}, CARD, { days: 1 })) === '1 day',
+    [appCtx.ewHowLong(CARD), appCtx.ewHowLong(Object.assign({}, CARD, { days: 1 }))]);
+  check('half a day says which half, the tag having said it is half',
+    appCtx.ewHowLong(Object.assign({}, CARD, { type: 'HALF', half: 'PM', days: 1 }))
+      === 'second half'
+    && appCtx.ewHowLong(Object.assign({}, CARD, { type: 'HALF', half: 'AM', days: 1 }))
+      === 'first half',
+    'halves');
+  check('and a correction claims no length, having none to claim',
+    appCtx.ewHowLong(PUNCH) === '', appCtx.ewHowLong(PUNCH));
+  check('it is not then said twice, on the row and in the line beneath it',
+    !/\d+ days/.test(appCtx.ewDecideSub(CARD).replace(/^Asked [^\u00b7]*/, '')),
+    appCtx.ewDecideSub(CARD));
+
+  /* The day of the week, on every day this card names. Whether the office can
+     spare somebody on the 9th is a question about a Wednesday, and nobody
+     does that conversion in their head while deciding. */
+  check('a day carries the day of the week',
+    appCtx.ewSpan('2026-11-14', '2026-11-14') === 'Sat, 14 Nov',
+    appCtx.ewSpan('2026-11-14', '2026-11-14'));
+  check('and a span carries it at both ends',
+    appCtx.ewSpan('2026-11-12', '2026-11-13') === 'Thu 12 Nov \u2192 Fri 13 Nov',
+    appCtx.ewSpan('2026-11-12', '2026-11-13'));
   check('and how long it has been waiting',
     /^Asked /.test(appCtx.ewDecideSub(CARD)), appCtx.ewDecideSub(CARD));
   check('one passed on names who passed it',
@@ -270,8 +298,26 @@ vm.runInContext('async ' + grab(SRV, 'approvalsFor'), srvCtx);
   /* The buttons come off the row while its question is on screen: a second
      Approve beside the box would be a second way to do the one thing on this
      card that cannot be undone from it. */
+  /* The press that marks somebody's days, and the press that does not, are
+     the same size. Approve was running the width of the card: .ew-i .g is the
+     row's own text block, two classes against .ew-b's one, and every button
+     carrying g for green was handed that block's flex:1. Reject, being .r,
+     kept its size, so the pair read as a recommendation. */
+  check('the green button no longer wears the text block\u2019s class',
+    APP.indexOf('class="ew-b g"') === -1 && APP.indexOf('.ew-b.g{') === -1
+    && /\.ew-b\.ok\{/.test(APP),
+    'g collision');
+  check('and the rule that did it is still there, which is why it must not',
+    /\.ew-i \.g\{flex:1/.test(APP), 'the rule');
+  check('both answers are held to one width',
+    /\.ew-b\.act\{min-width:(\d+)px/.test(APP), 'act');
   const renderAt = APP.indexOf('var decideRows = decide.map');
   const render = APP.slice(renderAt, APP.indexOf('box.style.display = \'\';', renderAt));
+  check('and both buttons on the row are held to it',
+    /class="ew-b ok act"/.test(render) && /class="ew-b r act"/.test(render),
+    'both');
+  check('the length of the leave is on the row, not only behind See it',
+    /ew-len/.test(render) && /ewHowLong\(it\)/.test(render), 'len');
   check('while the question is up, the row does not also offer the answer',
     /asking \? ''/.test(render), null);
   check('the detail opens under the line it belongs to',
