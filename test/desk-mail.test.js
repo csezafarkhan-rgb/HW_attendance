@@ -191,7 +191,7 @@ const html = (function () {
   const ctx = { console, Math, String, Number, esc: s => String(s == null ? '' : s)
                   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
                   .replace(/"/g, '&quot;'),
-                SOFT: '#5B6675', LINE: '#E6EBF4', DESK_TRACK: '#C3CEDE',
+                INK: '#1B2330', SOFT: '#5B6675', LINE: '#E6EBF4', DESK_TRACK: '#C3CEDE',
                 minsSaid: m => { const t = Math.abs(Math.round(+m || 0));
                   return t < 60 ? (t + ' min')
                     : (Math.floor(t / 60) + ':' + ('0' + (t % 60)).slice(-2)); },
@@ -201,7 +201,8 @@ const html = (function () {
                   h = h % 12; if (h === 0) h = 12;
                   return h + ':' + ('0' + parseInt(p[1], 10)).slice(-2) + ' ' + ap; } };
   vm.createContext(ctx);
-  ['deskBand', 'deskClock', 'deskDayBlock'].forEach(n => vm.runInContext(grab(MAIL, n), ctx));
+  ['deskBand', 'deskClock', 'deskSlotMin', 'deskDayBlock']
+    .forEach(n => vm.runInContext(grab(MAIL, n), ctx));
   return ctx.deskDayBlock({ dateLabel: "Mon, 7 Dec' 2026", rows: ROWS, note: '3 more are hidden.' });
 })();
 
@@ -233,17 +234,18 @@ check('the shift is said the same way, and read the same way',
         && w.deskShiftSaid('8:30-5:30') === '8:30 AM – 5:30 PM'; })(),
   (() => { const w = srvWorld(); return [w.deskShiftSaid('9:30-6:30'), w.deskShiftSaid('18:00-3:00')]; })());
 check('and the message does not read a shift for itself',
-  !/function shiftSaid/.test(MAIL) && /esc\(r\.shift\)/.test(MAIL), 'one reader');
+  !/function shiftSaid/.test(MAIL) && /esc\(s \|\| 'no shift set'\)/.test(MAIL),
+  'one reader');
 check('a length of time is not dressed up as a clock time',
   html.indexOf('>9:02<') > -1 && !/9:02 (AM|PM)/.test(html), 'durations');
 
 /* The bar, drawn the only way Outlook will draw one. */
 check('the bar is a table with the width on the cell',
-  /bgcolor="#2F6FD0" height="7" style="width:89%/.test(html), 'bar');
+  /bgcolor="#2F6FD0" height="6" style="width:89%/.test(html), 'bar');
 check('a reading past the whole of the day has its own colour and a full bar',
-  /bgcolor="#2E7D5B" height="7" style="width:100%/.test(html), 'over');
+  /bgcolor="#2E7D5B" height="6" style="width:100%/.test(html), 'over');
 check('and the one worth asking about is marked as such',
-  /bgcolor="#C9594F" height="7" style="width:37%/.test(html), 'low');
+  /bgcolor="#C9594F" height="6" style="width:37%/.test(html), 'low');
 
 /* The rows that have no share. */
 check('a part of a night says what it is instead of showing a bar',
@@ -265,15 +267,65 @@ check('every row has a cell in every column',
     /* The bar is a table of its own inside the last cell, so the cells a row
        owns are counted by the border that rules it off - which the ones inside
        the bar do not carry. */
-    const head = (html.match(/text-transform:uppercase/g) || []).length;
-    const chunks = html.split(/(?=<tr><td style="padding:7px)/).slice(1);
-    return head === 5 + 1                       // five column names, and the heading above
-      && chunks.length === ROWS.length
-      && chunks.every(c => (c.match(/border-top:1px solid/g) || []).length === 5);
+    const chunks = html.split(/(?=<tr><td style="padding:3px 0;border-top)/).slice(1);
+    return chunks.length === ROWS.length
+      && chunks.every(c => (c.match(/border-top:1px solid/g) || []).length === 4);
   })(),
-  { head: (html.match(/text-transform:uppercase/g) || []).length,
-    rows: html.split(/(?=<tr><td style="padding:7px)/).slice(1)
-            .map(c => (c.match(/border-top:1px solid/g) || []).length) });
+  html.split(/(?=<tr><td style="padding:3px 0;border-top)/).slice(1)
+    .map(c => (c.match(/border-top:1px solid/g) || []).length));
+
+/* What C1 is: a card to a shift, the shift said once at its head, and the
+   cards running down the day rather than down the alphabet. */
+check('each shift is a card of its own',
+  (() => {
+    const cards = html.split('border-radius:8px;').slice(1);
+    const shifts = new Set(ROWS.map(r => r.shift));
+    return cards.length === shifts.size;
+  })(),
+  html.split('border-radius:8px;').length - 1);
+check('the shift is said once at the head of its card, not on every row',
+  (html.match(/9:30-6:30/g) || []).length === 1
+  && /10:00-7:00<\/td>/.test(html) && /18:00-3:00<\/td>/.test(html),
+  (html.match(/9:30-6:30/g) || []).length);
+check('and the cards run down the day, the night last',
+  (() => {
+    const at = s => html.indexOf('>' + s + '<');
+    return at('8:30-5:30') < at('9:30-6:30')
+        && at('9:30-6:30') < at('10:00-7:00')
+        && at('10:00-7:00') < at('18:00-3:00');
+  })(),
+  ['8:30-5:30', '9:30-6:30', '10:00-7:00', '18:00-3:00'].map(s => html.indexOf('>' + s + '<')));
+check('a card says how many it holds',
+  />3 people</.test(html) && />1 person</.test(html),
+  html.match(/>\d+ (?:person|people)</g));
+/* Six in the evening is not six in the morning. The tiles at the top of the
+   message read a 24-hour slot; this block is handed the words, so it has to
+   read those as well, and both have to come out in the same order. */
+check('the night sorts by when it starts, in either way of saying it',
+  (() => {
+    const w = (function () {
+      const ctx = { console, Math, String, Number };
+      vm.createContext(ctx);
+      vm.runInContext(grab(MAIL, 'deskSlotMin'), ctx);
+      return ctx;
+    })();
+    return w.deskSlotMin('6:00 PM \u2013 3:00 AM') === 18 * 60
+        && w.deskSlotMin('18:00-3:00') === 18 * 60
+        && w.deskSlotMin('9:30 AM \u2013 6:30 PM') === 9 * 60 + 30
+        && w.deskSlotMin('12:00 AM \u2013 8:00 AM') === 0
+        && w.deskSlotMin('12:30 PM \u2013 9:30 PM') === 12 * 60 + 30
+        && w.deskSlotMin('') === 48 * 60;
+  })(), 'slots');
+
+/* The block is read under the whole of today's record, so its height is part
+   of what it costs. A line a person, and nothing taller than the longest
+   sentence it has to print. */
+check('a person is one line, not two',
+  (() => {
+    const rows = html.split(/(?=<tr><td style="padding:3px 0;border-top)/).slice(1);
+    return rows.every(c => !/<br/.test(c))
+      && (html.match(/<div style="margin-top:2px/g) || []).length === 1;
+  })(), 'one line');
 
 /* The column has to read straight down, so every figure in it is hours and
    minutes. "5 min" is the right words in a sentence and the wrong ones here. */
@@ -310,10 +362,11 @@ check('the note about who is left out is carried',
   /3 more are hidden\./.test(html), 'note');
 check('and nothing at all is drawn for an empty block',
   (function () {
-    const ctx = { console, Math, String, Number, esc: s => s, SOFT: '#5B6675', LINE: '#E6EBF4',
-                  DESK_TRACK: '#C3CEDE', minsSaid: m => '' + m, clock: t => t };
+    const ctx = { console, Math, String, Number, esc: s => s, INK: '#1B2330', SOFT: '#5B6675',
+                  LINE: '#E6EBF4', DESK_TRACK: '#C3CEDE', minsSaid: m => '' + m, clock: t => t };
     vm.createContext(ctx);
-    ['deskBand', 'deskClock', 'deskDayBlock'].forEach(n => vm.runInContext(grab(MAIL, n), ctx));
+    ['deskBand', 'deskClock', 'deskSlotMin', 'deskDayBlock']
+      .forEach(n => vm.runInContext(grab(MAIL, n), ctx));
     return ctx.deskDayBlock({ rows: [] }) === '' && ctx.deskDayBlock(null) === '';
   })(), 'empty');
 

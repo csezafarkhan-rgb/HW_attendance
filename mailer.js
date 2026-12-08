@@ -788,20 +788,42 @@ function deskBand(pct) {
   if (pct > 100) return '#2E7D5B';
   return pct >= 75 ? '#2F6FD0' : (pct >= 50 ? '#E0A93B' : '#C9594F');
 }
+/* Grouped by shift, a card to each, one line to a person.
+
+   The shift was a column on every row, saying the same six words over and
+   over; as a card's own heading it is said once, and the width it was taking
+   goes to the bar, which is the thing being read. One line a person because
+   this block sits under the whole of today's record: every line it spends is
+   a line that pushes the record further down the message.
+
+   Cards because the counts at the head of the message are cards and this is
+   read in the same glance. Grouped because a night that begins at six in the
+   evening has nothing to say to a day that begins at half past nine, and a
+   list that mixes them invites the comparison anyway. */
+function deskSlotMin(s) {
+  const m = /^(\d{1,2}):(\d{2})\s*(AM|PM)?/i.exec(String(s || ''));
+  if (!m) return 48 * 60;                             // no shift set: last
+  const ap = (m[3] || '').toUpperCase();
+  let h = +m[1];
+  if (ap === 'PM') h = (h % 12) + 12;
+  else if (ap === 'AM') h = h % 12;
+  return h * 60 + (+m[2]);                            // no AM/PM: already 24-hour
+}
 function deskDayBlock(o) {
   const rows = (o && o.rows) || [];
   if (!rows.length) return '';
-  const th = 'font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;'
-           + 'color:' + SOFT + ';padding:0 8px 7px 0;';
-  const td = 'padding:7px 8px 7px 0;border-top:1px solid ' + LINE + ';';
-  const head = '<tr>'
-    + '<td style="' + th + '">Who</td>'
-    + '<td style="' + th + '">Shift</td>'
-    + '<td style="' + th + '">In &ndash; out</td>'
-    + '<td align="right" style="' + th + '">Day</td>'
-    + '<td style="' + th.replace('0 8px 7px 0', '0 0 7px') + '">DeskTime against the day\u2019s work</td>'
-    + '</tr>';
-  const body = rows.map(function (r) {
+  /* People in the order they were handed over; the groups themselves down
+     the day, earliest start first. */
+  const order = [], by = {};
+  rows.forEach(function (r) {
+    const s = String(r.shift || '');
+    if (!by[s]) { by[s] = []; order.push(s); }
+    by[s].push(r);
+  });
+  order.sort(function (a, b) { return deskSlotMin(a) - deskSlotMin(b) || a.localeCompare(b); });
+
+  const td = 'padding:3px 0;border-top:1px solid ' + LINE + ';';
+  const line = function (r) {
     const times = r.away ? r.away
                 : (r['in'] ? (clock(r['in']) + ' \u2013 ' + (r.out ? clock(r.out) : 'no out'))
                            : 'nothing recorded');
@@ -811,41 +833,53 @@ function deskDayBlock(o) {
     if (r.desk > 0 && r.owed > 0) {
       const fill = Math.max(2, Math.min(100, r.pct));
       const rest = 100 - fill;
-      last = '<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;">'
-        + '<tr><td>'
+      last = '<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;"><tr>'
+        + '<td>'
         +   '<table role="presentation" cellpadding="0" cellspacing="0" bgcolor="' + DESK_TRACK + '"'
         +     ' style="width:100%;background:' + DESK_TRACK + ';border-radius:3px;"><tr>'
-        +     '<td bgcolor="' + deskBand(r.pct) + '" height="7" style="width:' + fill + '%;'
+        +     '<td bgcolor="' + deskBand(r.pct) + '" height="6" style="width:' + fill + '%;'
         +       'background:' + deskBand(r.pct) + ';border-radius:3px;font-size:0;line-height:0;">&nbsp;</td>'
-        +     (rest > 0 ? '<td height="7" style="width:' + rest + '%;font-size:0;line-height:0;">&nbsp;</td>' : '')
+        +     (rest > 0 ? '<td height="6" style="width:' + rest + '%;font-size:0;line-height:0;">&nbsp;</td>' : '')
         +     '</tr></table>'
         + '</td>'
-        + '<td width="108" align="right" style="padding-left:9px;white-space:nowrap;">'
+        + '<td width="94" align="right" style="padding-left:9px;white-space:nowrap;">'
         +   '<b>' + esc(deskClock(r.desk)) + '</b> <span style="color:' + SOFT + ';">of '
         +   esc(deskClock(r.owed)) + '</span></td></tr></table>'
-        + (r.spans ? '<div style="margin-top:3px;font-size:10.5px;color:' + SOFT + ';">'
+        + (r.spans ? '<div style="margin-top:2px;font-size:10px;color:' + SOFT + ';">'
             + 'one night of work, read across two dates</div>' : '');
-    } else if (r.why) {
-      last = '<span style="color:#8891A0;">' + esc(r.why) + '</span>';
     } else {
-      last = '<span style="color:#8891A0;">no reading for this day</span>';
+      last = '<span style="color:#8891A0;">' + esc(r.why || 'no reading for this day') + '</span>';
     }
     return '<tr>'
-      + '<td style="' + td + '"><b>' + esc(r.name) + '</b></td>'
-      + '<td style="' + td + 'color:' + SOFT + ';white-space:nowrap;">' + esc(r.shift) + '</td>'
-      + '<td style="' + td + 'color:' + timeCol + ';white-space:nowrap;">' + esc(times) + '</td>'
-      + '<td align="right" style="' + td + (r.dur ? '' : 'color:#8891A0;') + '">'
-      +   esc(r.dur || '\u2014') + '</td>'
-      + '<td style="' + td.replace('7px 8px 7px 0', '7px 0') + '">' + last + '</td>'
+      + '<td style="' + td + 'padding-right:8px;white-space:nowrap;"><b>' + esc(r.name) + '</b></td>'
+      + '<td style="' + td + 'padding-right:8px;color:' + timeCol + ';white-space:nowrap;">'
+      +   esc(times) + '</td>'
+      + '<td align="right" style="' + td + 'padding-right:10px;white-space:nowrap;'
+      +   (r.dur ? '' : 'color:#8891A0;') + '">' + esc(r.dur || '—') + '</td>'
+      + '<td valign="middle" style="' + td + '">' + last + '</td>'
       + '</tr>';
+  };
+  const cards = order.map(function (s) {
+    const held = by[s];
+    return '<div style="border:1px solid ' + LINE + ';border-radius:8px;'
+      +   'padding:3px 9px 5px;margin:0 0 5px;">'
+      + '<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;"><tr>'
+      +   '<td style="font-size:10px;font-weight:700;color:' + INK + ';white-space:nowrap;'
+      +     'line-height:1.5;">' + esc(s || 'no shift set') + '</td>'
+      +   '<td align="right" style="font-size:9.5px;color:' + SOFT + ';line-height:1.5;">'
+      +     held.length + (held.length === 1 ? ' person' : ' people') + '</td>'
+      + '</tr></table>'
+      + '<table role="presentation" cellpadding="0" cellspacing="0" '
+      +   'style="width:100%;border-collapse:collapse;font-size:11.5px;">'
+      +   held.map(line).join('') + '</table>'
+      + '</div>';
   }).join('');
-  return '<div style="margin:22px 0 0;">'
+  return '<div style="margin:16px 0 0;">'
     + '<div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;'
-    +   'color:' + SOFT + ';margin-bottom:9px;">Yesterday \u00b7 ' + esc(o.dateLabel || '') + '</div>'
-    + '<table role="presentation" cellpadding="0" cellspacing="0" '
-    +   'style="width:100%;border-collapse:collapse;font-size:12.5px;">'
-    + head + body + '</table>'
-    + (o.note ? ('<div style="margin-top:9px;font-size:11px;color:#8891A0;">' + esc(o.note) + '</div>') : '')
+    +   'color:' + SOFT + ';margin-bottom:6px;">Yesterday \u00b7 ' + esc(o.dateLabel || '')
+    +   ' \u00b7 DeskTime against the day\u2019s work</div>'
+    + cards
+    + (o.note ? ('<div style="margin-top:7px;font-size:11px;color:#8891A0;">' + esc(o.note) + '</div>') : '')
     + '</div>';
 }
 
