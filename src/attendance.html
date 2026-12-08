@@ -20423,9 +20423,13 @@ function buildExcelBackup(){
           deskByEmp[emp.name] = share;
           /* And where no share can be made of the reading, what the reading is
              instead. Not on a day still running: half a reading of half a day
-             explains nothing. */
+             explains nothing. Nor on a day that asks for no work at all - a
+             Sunday was never going to carry a bar, so there is no gap on it to
+             explain, and one hatched mark would open a second line across the
+             whole of it to say so. */
           var part = (share || dayStillOpen) ? null : deskSeen(emp.name, dateStr);
           if(part && !(part.mins > 0 && part.said)) part = null;
+          if(part && !(deskOwedMinutes(emp.name, dateStr) > 0)) part = null;
           deskPartByEmp[emp.name] = part;
           var mine = (share || part) ? '' : RS;
           var hdFlag = getHalfDay(emp.name, dateStr);

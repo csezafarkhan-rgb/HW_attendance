@@ -239,6 +239,22 @@ check('and a day with no reading at all stays empty',
     return !/desk-part/.test(html) && !/desk-bar/.test(html); })(),
   w.deskBarCell && w.deskBarCell(null, false, null));
 
+/* ---------------- and where no mark belongs at all ----------------
+
+   A Sunday was never going to carry a bar, so there is no gap on it to
+   explain - and one hatched mark would open a second line across the whole
+   width of the month to say so. Nor is a day still running explained by half
+   a reading of half of it. Both are read off the source: the grid cannot be
+   lifted out of the page the way the reckoning can. */
+
+check('a day that asks for no work draws no mark',
+  /if\(part && !\(deskOwedMinutes\(emp\.name, dateStr\) > 0\)\) part = null;/.test(APP),
+  'owed gate');
+
+check('nor does a day still running',
+  /var part = \(share \|\| dayStillOpen\) \? null : deskSeen\(emp\.name, dateStr\);/.test(APP),
+  'open gate');
+
 /* ---------------- the bar's own styling ---------------- */
 
 check('the marks the cell uses are styled', /\.desk-part\s*\{/.test(APP) && /\.desk-bar\.span|\.desk-span/.test(APP),
