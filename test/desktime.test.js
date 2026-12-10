@@ -1049,17 +1049,67 @@ function grab(src, name) {
        so under that map every value was a number, every number had no
        .name, and all nine people's days were thrown away - the pass
        reported nine empty and wrote nothing. */
-    check('rows are read as a list, as a map of records, or as a map of seconds',
+    /* Run, not read. This reader has been wrong twice - once wanting a
+       record where a number was sent, once reading one level where the map
+       is two deep - and both times a check that quoted the source agreed
+       with it, because the source was self-consistent and wrong. So the
+       function is executed against the shape DeskTime actually sends and
+       the three it might. */
+    const ROWS = (() => {
+      const ctx = {};
+      vm.createContext(ctx);
+      vm.runInContext(grab(SRV, 'dtMinutes') + grab(SRV, 'dtLeaves') + grab(SRV, 'dtRows'), ctx);
+      return ctx.dtRows;
+    })();
+    /* What the live pull reported: groups, each holding apps and domains. */
+    check('the nested map DeskTime sends is read down to the apps',
       (() => {
-        const f = grab(SRV, 'dtRows');
-        return /Array\.isArray\(v\) \? v\.map\(r => \['', r\]\)/.test(f)
-          && /Object\.keys\(v\)\.map\(k => \[k, v\[k\]\]\)/.test(f)
-          && /const mins = dtMinutes\(r\);/.test(f);
+        const r = ROWS({ productive: { 'flipkart.com': 11520, 'claude.ai': 7320 },
+                         neutral: { 'web.whatsapp.com': 3000 } });
+        return r.length === 3 && r[0].n === 'flipkart.com' && r[0].m === 192;
       })());
-    check('where the value is not a record, the key is the name',
+    check('and the same app under two groups is one app, with the times added',
       (() => {
-        const f = grab(SRV, 'dtRows');
-        return /const name = String\(key \|\| ''\)\.trim\(\);/.test(f);
+        const r = ROWS({ productive: { 'claude.ai': 7320 }, neutral: { 'claude.ai': 600 } });
+        return r.length === 1 && r[0].m === 132;
+      })());
+    check('a flat map of name to seconds still reads',
+      (() => {
+        const r = ROWS({ Excel: 7200, Slack: 1800 });
+        return r.length === 2 && r[0].n === 'Excel' && r[0].m === 120;
+      })());
+    check('so does a list of records, and a map of them',
+      (() => {
+        const a = ROWS([{ name: 'Figma', time: 5400 }]);
+        const b = ROWS({ '7': { name: 'Word', duration: 3600 } });
+        return a.length === 1 && a[0].n === 'Figma' && a[0].m === 90
+          && b.length === 1 && b[0].n === 'Word' && b[0].m === 60;
+      })());
+    check('longest first',
+      (() => {
+        const r = ROWS({ g: { small: 600, big: 7200, middling: 3600 } });
+        return r.map(x => x.n).join(',') === 'big,middling,small';
+      })());
+    /* dtRows walks down to whatever numbers it is given, so handed a whole
+       employee record it reports a day spent on onlineTime and
+       desktimeTime. It cannot tell one from the other and should not try:
+       the shape it is for is a map of names to times, and that is exactly
+       what an employee record looks like from the inside. The guard
+       belongs at the call site, which asks for the named field or nothing.
+
+       This matters because /employee/projects answers with an employee
+       record and no projects in it, and the reader used to be handed the
+       whole body as a fallback. */
+    check('nothing is read when the field is not there',
+      (() => {
+        const r = ROWS(undefined);
+        return Array.isArray(r) && r.length === 0;
+      })());
+    check('and projects are taken from the named field, never the whole body',
+      (() => {
+        const f = grab(SRV, 'pullDeskWork');
+        return /projects = dtRows\(pb\.projects \|\| pb\.project\);/.test(f)
+          && !/dtRows\(pb\.projects \|\| pb\.project \|\| pb\)/.test(f);
       })());
     /* The employee record carries activeProject - one name and no figure.
        The projects with their times are an endpoint of their own, asked for
@@ -1074,12 +1124,15 @@ function grab(src, name) {
       })());
     check('longest first, and only the first handful',
       /\.sort\(\(a, b\) => b\.m - a\.m\)\.slice\(0, 6\)/.test(SRV));
-    check('a row with no name or no time is dropped, not guessed at',
-      /return \(name && mins > 0\) \? \{ n: name\.slice\(0, 60\), m: mins \} : null;/.test(SRV));
-    check('the seconds are read the same way the summary reads them',
+    check('a row with no name, or under a minute, is dropped rather than guessed at',
       (() => {
-        const f = grab(SRV, 'dtRows');
-        return /dtMinutes\(/.test(f);
+        const r = ROWS({ g: { '': 7200, blip: 20, real: 3600 } });
+        return r.length === 1 && r[0].n === 'real';
+      })());
+    check('and the seconds are the same seconds the summary counts',
+      (() => {
+        const f = grab(SRV, 'dtLeaves');
+        return /dtMinutes\(/.test(f) && !/\/ 60/.test(f);
       })());
 
     /* A detail that cannot be had is not a reason to lose a summary that

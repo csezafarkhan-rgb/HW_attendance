@@ -6151,31 +6151,53 @@ const DESKTIME_PROJECTS = 'https://desktime.com/api/v2/json/employee/projects';
    at all, and the field holding the figure has had several names. All of it
    is read the same way, and anything that cannot be read is dropped rather
    than guessed at. */
+/* One row of the answer, wherever in it the row turned out to live.
+
+   This has now been wrong twice, both times by assuming a shape. First it
+   wanted a record per row, with a .name and a figure beside it; DeskTime
+   sends a map of name to seconds, so every value was a number, no number
+   had a .name, and nine people's days were dropped. Then it read that map
+   one level deep; the map is two deep - three groups, each holding the
+   apps and domains under it - so the only names it found were the three
+   group names, and those carry no figure. Nine empty again.
+
+   So it stops guessing at the depth and walks down to wherever the numbers
+   are. A leaf is a value that converts to minutes under a key that can be
+   read as a name, or a record that names itself; anything else is a folder
+   and is opened, to three levels. A name met twice has its times added,
+   because the same app under two groups is still one app. */
+function dtLeaves(v, key, depth, out) {
+  if (!v || depth > 3) return out;
+  if (typeof v === 'number' || typeof v === 'string') {
+    const m = dtMinutes(v), name = String(key || '').trim();
+    if (name && m > 0) out.push({ n: name.slice(0, 60), m });
+    return out;
+  }
+  if (typeof v !== 'object') return out;
+  const named = v.name || v.title || v.app || v.application || v.appName
+                || v.project || v.projectName;
+  const timed = v.time !== undefined ? v.time
+              : v.duration !== undefined ? v.duration
+              : v.timeSpent !== undefined ? v.timeSpent
+              : v.seconds !== undefined ? v.seconds
+              : undefined;
+  if (named !== undefined || timed !== undefined) {
+    const name = String(named || key || '').trim(), m = dtMinutes(timed);
+    if (name && m > 0) out.push({ n: name.slice(0, 60), m });
+    return out;
+  }
+  const kids = Array.isArray(v) ? v.map(x => [key, x])
+                                : Object.keys(v).map(k => [k, v[k]]);
+  kids.forEach(([k, x]) => dtLeaves(x, k, depth + 1, out));
+  return out;
+}
 function dtRows(v) {
   if (!v || typeof v !== 'object') return [];
-  /* Three shapes, and the third is the one that was actually sent: a list
-     of records, an object of records keyed by id, or a bare map of name to
-     seconds - { "Google Chrome": 11520, … }. The first reader wanted a
-     record every time and threw away all nine people's days, because under
-     a bare map every value is a number and a number has no .name. Where the
-     value is not a record, the key is the name and the value is the figure. */
-  const pairs = Array.isArray(v) ? v.map(r => ['', r])
-                                 : Object.keys(v).map(k => [k, v[k]]);
-  return pairs.map(([key, r]) => {
-    if (r && typeof r === 'object') {
-      const name = String(r.name || r.title || r.project || r.projectName
-                          || r.app || r.application || r.appName || key || '').trim();
-      const mins = dtMinutes(r.time !== undefined ? r.time
-                             : r.duration !== undefined ? r.duration
-                             : r.timeSpent !== undefined ? r.timeSpent
-                             : r.seconds !== undefined ? r.seconds
-                             : r.value);
-      return (name && mins > 0) ? { n: name.slice(0, 60), m: mins } : null;
-    }
-    const mins = dtMinutes(r);
-    const name = String(key || '').trim();
-    return (name && mins > 0) ? { n: name.slice(0, 60), m: mins } : null;
-  }).filter(Boolean).sort((a, b) => b.m - a.m).slice(0, 6);
+  const flat = dtLeaves(v, '', 0, []);
+  const by = {};
+  flat.forEach(r => { by[r.n] = (by[r.n] || 0) + r.m; });
+  return Object.keys(by).map(k => ({ n: k, m: by[k] }))
+    .sort((a, b) => b.m - a.m).slice(0, 6);
 }
 async function pullDeskWork(orgId, day, ids, key) {
   if (!key) return { ok: false, error: 'no_key' };
@@ -6218,7 +6240,12 @@ async function pullDeskWork(orgId, day, ids, key) {
                              { headers: { Accept: 'application/json', 'X-API-Key': key } });
       const pb = JSON.parse(await pr.text());
       if (pb && typeof pb === 'object' && !pb.error) {
-        projects = dtRows(pb.projects || pb.project || pb);
+        /* The named field only. This used to fall back to the whole body,
+           which was harmless while the reader wanted records and would be
+           anything but now that it walks to the leaves: the body is an
+           employee record, and onlineTime and desktimeTime would be read
+           as projects with hours against them. */
+        projects = dtRows(pb.projects || pb.project);
         if (!projFields.length) projFields = Object.keys(pb).slice(0, 15);
       }
     } catch (e) { /* no projects is not a failure */ }
