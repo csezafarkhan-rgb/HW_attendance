@@ -2308,9 +2308,15 @@ tr.desk-row td{padding:1px 3px 3px;border-top:0;vertical-align:middle;}
 .desk-part{position:relative;display:flex;align-items:center;gap:5px;height:13px;
   padding:0 6px;border-radius:3px;border:1px dashed #94A3B8;background:#EEF1F6;
   overflow:hidden;white-space:nowrap;}
-.desk-part b{font-family:'IBM Plex Mono',monospace;font-size:9.5px;font-weight:700;
-  color:#3D4A61;}
-.desk-part em{font-size:9px;font-style:normal;color:#6B7689;
+.desk-part>i{position:absolute;left:0;top:0;bottom:0;display:block;min-width:2px;
+  border-radius:2px;opacity:.32;}
+.desk-part.hi>i{background:#2F6FD0;}
+.desk-part.over>i{background:#2E7D5B;}
+.desk-part.mid>i{background:#E0A93B;}
+.desk-part.lo>i{background:#C9594F;}
+.desk-part b{position:relative;font-family:'IBM Plex Mono',monospace;font-size:9.5px;
+  font-weight:700;color:#2B3650;}
+.desk-part em{position:relative;font-size:9px;font-style:normal;color:#5C6880;
   overflow:hidden;text-overflow:ellipsis;}
 /* And the week's own reckoning, on the line that closes the week. Said rather than drawn: that line is words already, and a bar on a red cell competes with the thing the red is saying. */
 .wk-desk{opacity:.72;font-weight:600;white-space:nowrap;}
@@ -9953,11 +9959,23 @@ function buildExcelBackup(){
      nothing to compare - no desk figure, or no work owed to compare it to. */
   function deskShare(emp, dateStr){
     var s = deskSeen(emp, dateStr);
-    if(!s || !s.whole || !(s.mins > 0)) return null;
+    if(!s || !(s.mins > 0)) return null;
     var owed = deskOwedMinutes(emp, dateStr);
     if(!owed || owed <= 0) return null;
+    /* A reading the midnight cut used to be refused a share, on the
+       grounds that part of a night against a whole day is not a finding.
+       But the office knows why those nights happen - a meeting with the
+       other office - and a day with eight and a half hours of work on it
+       reading as a day with nothing on it was the worse error of the two.
+       So the share is drawn from what is filed under the date, and the
+       strip says which side of the midnight the reading stops at, so
+       nobody reads it as a whole day's worth when it is not.
+
+       The two sides of a midnight are disjoint - one ends at 23:59, the
+       next begins at 00:00 - so a week that counts both counts no minute
+       twice. */
     return { desk: s.mins, owed: owed, pct: Math.round(s.mins / owed * 100),
-             spans: !!s.spans, said: s.said || '' };
+             spans: !!s.spans, cut: s.tag || '', said: s.said || '' };
   }
   /* The bar itself. The track is the day, so a full day is a full bar; a
      reading past it has a colour of its own, since it is a different thing to
@@ -10013,9 +10031,18 @@ function buildExcelBackup(){
              + ' of work \u00b7 ' + share.pct + '%'
              + (share.pct > 100 ? ' \u2014 longer than the day asks for' : '')
              + (share.said ? ' \u00b7 ' + share.said : '');
+    /* A cut reading gets the bar every other day gets, and keeps the two
+       things a plain bar cannot say: the figure DeskTime filed under the
+       date, and which side of the midnight it stops at. */
+    var inner = share.cut
+      ? ('<span class="desk-part ' + deskBand(share.pct) + '">'
+         + '<i style="width:' + fill.toFixed(1) + '%;"></i>'
+         + '<b>' + shotEsc(fmtMin(share.desk)) + '</b>'
+         + '<em>' + shotEsc(share.cut) + '</em></span>')
+      : ('<span class="desk-bar ' + deskBand(share.pct) + (share.spans ? ' span' : '') + '">'
+         + '<i style="width:' + fill.toFixed(1) + '%;"></i></span>');
     return '<td class="' + cls + '" colspan="6" title="' + said + '">'
-      + wrap('<span class="desk-bar ' + deskBand(share.pct) + (share.spans ? ' span' : '') + '">'
-           + '<i style="width:' + fill.toFixed(1) + '%;"></i></span>', said + ' \u00b7 ' + opens)
+      + wrap(inner, said + ' \u00b7 ' + opens)
       + '</td>';
   }
   /* What a week came to at the computer, against what the record credits for

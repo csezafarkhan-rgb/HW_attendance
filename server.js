@@ -3353,15 +3353,18 @@ function deskSeenOf(c, emp, day) {
       said: 'the end of one night and the start of the next \u2014 one night of work,'
           + ' read across two dates' };
     return { mins: mine, whole: false, spans: false,
+      tag: hasFront ? 'to midnight' : 'from midnight',
       said: hasFront
         ? 'only what was done before midnight \u2014 the rest of that night is filed'
           + ' under the next date'
         : 'only what was done after midnight \u2014 that night began on the date before' };
   }
   if (deskRunsToMidnight(v)) return { mins: mine, whole: false, spans: false,
+    tag: 'to midnight',
     said: 'stopped at midnight \u2014 the rest of it is filed under the next date' };
   if (deskStartsAtMidnight(v) && deskRunsToMidnight(c.store[emp + '|' + prev] || null))
     return { mins: mine, whole: false, spans: false,
+      tag: 'from midnight',
       said: 'it carries the end of the night before, and the two cannot be told apart' };
   return { mins: mine, whole: true, spans: false, said: '' };
 }
@@ -3404,11 +3407,14 @@ function deskOwedOf(c, emp, day) {
 }
 function deskShareOf(c, emp, day) {
   const s = deskSeenOf(c, emp, day);
-  if (!s || !s.whole || !(s.mins > 0)) return null;
+  if (!s || !(s.mins > 0)) return null;
   const owed = deskOwedOf(c, emp, day);
   if (!owed || owed <= 0) return null;
+  /* A reading the midnight cut is given its share here too. The grid draws
+     one and the message quotes one, and a day that read 110% on the screen
+     and nothing in the morning mail would be worse than either alone. */
   return { desk: s.mins, owed: owed, pct: Math.round(s.mins / owed * 100),
-           spans: !!s.spans, said: s.said || '' };
+           spans: !!s.spans, cut: s.tag || '', said: s.said || '' };
 }
 function minsClock(m) {
   const t = Math.abs(Math.round(+m || 0));

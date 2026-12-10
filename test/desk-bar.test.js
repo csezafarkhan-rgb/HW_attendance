@@ -355,13 +355,18 @@ check('a person DeskTime has no row for gets no box at all, not an empty one',
 ctx.deskTime['karan|2026-11-02'] = { i: '08:22', o: '23:59', w: 938, d: 510 };
 ctx.deskTime['karan|2026-11-03'] = { i: '00:00', o: '17:49', w: 1070, d: 334 };
 check('a night cut at midnight says that, where it can be read without hovering',
-  /Stopped at midnight/.test(fact('karan')) && /part of a night/.test(fact('karan')),
-  fact('karan'));
+  /Stopped at midnight/.test(fact('karan')), fact('karan'));
 check('and the morning after says it carries the night before',
   /carries the end of the night before/.test(ctx.deskFactHtml('karan', '2026-11-03')),
   ctx.deskFactHtml('karan', '2026-11-03'));
-check('neither of them claims a percentage',
-  !/%/.test(fact('karan')) && !/%/.test(ctx.deskFactHtml('karan', '2026-11-03')), null);
+/* Both now claim one. The reading is what DeskTime filed under the date and
+   the day is what the day asks for, so the share is a real division; what it
+   cannot say is whether the night went on past it, and that is what the
+   marker is for. */
+check('both of them now claim a percentage, and say what the reading was',
+  /110%/.test(fact('karan')) && /8:30/.test(fact('karan'))
+  && /72%/.test(ctx.deskFactHtml('karan', '2026-11-03')),
+  [fact('karan'), ctx.deskFactHtml('karan', '2026-11-03')]);
 
 /* A day that asks for no work had no bar and no explanation either. */
 ctx.officialLeaves['2026-11-02'] = { name: 'Diwali' };
@@ -386,29 +391,31 @@ check('and the window withholds it by the same test the grid uses',
    asked why three times in one morning, each time with DeskTime open in
    the next tab showing the number the strip would not say. */
 const partOf = (name, day) =>
-  ctx.deskBarCell(null, true, ctx.deskSeen(name, day), name, day);
-const cut = (function(){
-  ctx.deskTime['karan|2026-12-01'] = { i: '08:22', o: '23:59', w: 937, d: 510 };
-  return partOf('karan', '2026-12-01'); })();
+  ctx.deskBarCell(ctx.deskShare(name, day), true, null, name, day);
+const cut = partOf('karan', '2026-11-02');
 check('the strip says what DeskTime saw, in the figure DeskTime shows',
   /<b>8:30<\/b>/.test(cut), cut);
 check('and which side of the midnight it stops at, in two words',
   /<em>to midnight<\/em>/.test(cut), cut);
-const carried = (function(){
-  ctx.deskTime['karan|2026-11-30'] = { i: '09:00', o: '23:59', w: 600, d: 400 };
-  ctx.deskTime['karan|2026-12-02'] = { i: '00:00', o: '17:49', w: 600, d: 334 };
-  ctx.deskTime['karan|2026-12-01'] = { i: '08:22', o: '23:59', w: 937, d: 510 };
-  return partOf('karan', '2026-12-02'); })();
+/* And it is a bar, which is the whole of what was asked for: a filled track
+   the length of the share, not a label standing in for one. */
+check('the strip is a bar as well as a figure, filled and banded like the rest',
+  /<i style="width:100\.0%;"><\/i>/.test(cut) && /class="desk-part over"/.test(cut), cut);
+const carried = partOf('karan', '2026-11-03');
 check('a reading that carries the night before says so, and still says its figure',
   /<b>5:34<\/b>/.test(carried) && /<em>from midnight<\/em>/.test(carried), carried);
+check('and is banded by its own share, not lumped in with the one before it',
+  /class="desk-part mid"/.test(carried) && /width:72\.0%;/.test(carried), carried);
 /* The figure on the strip and the figure in the tooltip are the same
    reading: a strip that said one number while its own title said another
    would be worse than the texture it replaced. */
 check('the figure on the strip is the figure in its own title',
-  /title="At the computer 8:30 under this date/.test(cut), cut);
-check('it is still a link to DeskTime, and still plainly not a filled bar',
-  /desktime\.com/.test(cut) && /class="desk-part"/.test(cut)
-  && !/desk-bar/.test(cut), cut);
+  /title="At the computer 8:30 of 7:45 of work \u00b7 110%/.test(cut)
+  || /title="At the computer 8:30 of 7:45 of work · 110%/.test(cut), cut);
+check('and the title still carries the reason the reading is cut',
+  /[Ss]topped at midnight/.test(cut), cut);
+check('it is still a link to DeskTime',
+  /desktime\.com/.test(cut), cut);
 /* Dashed rather than hatched, because the thing it has to say now is a
    number, and a number on a texture is a number nobody can read. */
 check('the strip is drawn so the figure can be read on it',

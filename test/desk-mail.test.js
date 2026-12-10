@@ -149,8 +149,12 @@ check('Monday reads as a night worked over, in the message as on the grid',
   (() => { const s = S.deskShareOf(S.C, 'Aman Gupta', '2026-12-07');
     return !!s && s.desk === 511 && s.owed === 465 && s.pct === 110; })(),
   S.deskShareOf(S.C, 'Aman Gupta', '2026-12-07'));
-check('and the Monday that carried a late Sunday claims nothing',
-  S.deskShareOf(S.C, 'Himanshu', '2026-12-07') === null,
+/* The message quotes the figure the grid draws, cut readings included -
+   a day that read 112% on the screen and nothing in the morning mail would
+   be worse than either on its own. */
+check('and the Monday that carried a late Sunday is in the message too, marked',
+  (() => { const s = S.deskShareOf(S.C, 'Himanshu', '2026-12-07');
+    return !!s && s.desk === 521 && s.pct === 112 && s.cut === 'from midnight'; })(),
   S.deskShareOf(S.C, 'Himanshu', '2026-12-07'));
 
 /* Which day the block is about. */

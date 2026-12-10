@@ -141,10 +141,16 @@ check('the morning that was counted with it claims nothing of its own',
   w.deskSeen(NIGHT, '2026-12-08') === null && w.deskShare(NIGHT, '2026-12-08') === null,
   [w.deskSeen(NIGHT, '2026-12-08'), w.deskShare(NIGHT, '2026-12-08')]);
 
-check('the first night of a run, with no half to join, claims no share',
-  (() => { const s = w.deskSeen(NIGHT, '2026-11-30');
-    return !!s && s.mins === 389 && s.whole === false && w.deskShare(NIGHT, '2026-11-30') === null; })(),
-  w.deskSeen(NIGHT, '2026-11-30'));
+/* It used to claim no share: part of a night against a whole night's work
+   is not a finding. But a day with six and a half hours on it reading as a
+   day with nothing on it was the worse of the two errors, so the share is
+   drawn and the strip says which side of the midnight it stops at. */
+check('the first night of a run, with no half to join, is measured and marked',
+  (() => { const s = w.deskSeen(NIGHT, '2026-11-30'), sh = w.deskShare(NIGHT, '2026-11-30');
+    return !!s && s.mins === 389 && s.whole === false
+      && !!sh && sh.desk === 389 && sh.owed === 465 && sh.pct === 84
+      && sh.cut === 'to midnight'; })(),
+  [w.deskSeen(NIGHT, '2026-11-30'), w.deskShare(NIGHT, '2026-11-30')]);
 
 check('but it says what it has rather than nothing at all',
   (() => { const s = w.deskSeen(NIGHT, '2026-11-30');
@@ -173,10 +179,11 @@ check('a reading that began after the small hours is not taken for a tail',
 
 /* ---------------- the day shift ---------------- */
 
-check('a Monday carrying a late Sunday claims no share',
-  (() => { const s = w.deskSeen(DAY, '2026-12-07');
-    return !!s && s.mins === 521 && s.whole === false && w.deskShare(DAY, '2026-12-07') === null; })(),
-  w.deskSeen(DAY, '2026-12-07'));
+check('a Monday carrying a late Sunday is measured, and marked as carrying one',
+  (() => { const s = w.deskSeen(DAY, '2026-12-07'), sh = w.deskShare(DAY, '2026-12-07');
+    return !!s && s.mins === 521 && s.whole === false
+      && !!sh && sh.desk === 521 && sh.pct === 112 && sh.cut === 'from midnight'; })(),
+  [w.deskSeen(DAY, '2026-12-07'), w.deskShare(DAY, '2026-12-07')]);
 
 check('and says that it carries one',
   (() => { const s = w.deskSeen(DAY, '2026-12-07');
