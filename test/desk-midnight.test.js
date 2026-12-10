@@ -239,15 +239,17 @@ check('a night across two dates is marked on the bar',
     return /desk-span|two dates/i.test(html); })(),
   w.deskBarCell && w.deskBarCell(w.deskShare(NIGHT, '2026-12-01'), false));
 
-check('a part of a night draws no bar but is not silent',
-  (() => { const html = w.deskBarCell(null, false, w.deskSeen(DAY, '2026-12-07'));
-    return /desk-part/.test(html) && /night before/i.test(html) && !/desk-bar/.test(html); })(),
-  w.deskBarCell && w.deskBarCell(null, false, w.deskSeen(DAY, '2026-12-07')));
+/* It used to draw a strip of its own and no bar. It draws the bar now, and
+   says what it is in the title like every other day. */
+check('a part of a night draws the same bar, and says what it is in the title',
+  (() => { const html = w.deskBarCell(w.deskShare(DAY, '2026-12-07'), false, DAY, '2026-12-07');
+    return /desk-bar/.test(html) && /night before/i.test(html) && !/desk-part/.test(html); })(),
+  w.deskBarCell && w.deskBarCell(w.deskShare(DAY, '2026-12-07'), false, DAY, '2026-12-07'));
 
 check('and a day with no reading at all stays empty',
-  (() => { const html = w.deskBarCell(null, false, null);
-    return !/desk-part/.test(html) && !/desk-bar/.test(html); })(),
-  w.deskBarCell && w.deskBarCell(null, false, null));
+  (() => { const html = w.deskBarCell(null, false, DAY, '2026-12-07');
+    return !/desk-bar/.test(html); })(),
+  w.deskBarCell && w.deskBarCell(null, false, DAY, '2026-12-07'));
 
 /* ---------------- and where no mark belongs at all ----------------
 
@@ -257,17 +259,19 @@ check('and a day with no reading at all stays empty',
    a reading of half of it. Both are read off the source: the grid cannot be
    lifted out of the page the way the reckoning can. */
 
+/* Both gates moved into deskShare when the part strip went. A day with no
+   work owed makes no share, so it draws no bar, and there is no longer a
+   second question for the grid to ask about it. */
 check('a day that asks for no work draws no mark',
-  /if\(part && !\(deskOwedMinutes\(emp\.name, dateStr\) > 0\)\) part = null;/.test(APP),
-  'owed gate');
+  /if\(!owed \|\| owed <= 0\) return null;/.test(APP), 'owed gate');
 
 check('nor does a day still running',
-  /var part = \(share \|\| dayStillOpen\) \? null : deskSeen\(emp\.name, dateStr\);/.test(APP),
+  /var share = dayStillOpen \? null : deskShare\(emp\.name, dateStr\);/.test(APP),
   'open gate');
 
 /* ---------------- the bar's own styling ---------------- */
 
-check('the marks the cell uses are styled', /\.desk-part\s*\{/.test(APP) && /\.desk-bar\.span|\.desk-span/.test(APP),
+check('the marks the cell uses are styled', /\.desk-bar\s*\{/.test(APP) && /\.desk-bar\.span|\.desk-span/.test(APP),
   'css');
 
 const bad = results.filter(x => !x).length;

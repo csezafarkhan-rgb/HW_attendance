@@ -185,7 +185,7 @@ check('a day from home spans both lines the same way',
 check('and so does a day with no record at all',
   /nodata-cell emp-block-start" colspan="6"'\+RS\+'/.test(flat), null);
 check('while a punched day spans only where that person has no bar',
-  /var mine = \(share \|\| part\) \? '' : RS;/.test(flat), null);
+  /var mine = share \? '' : RS;/.test(flat), null);
 /* An empty line under every day would double the height of a month to say
    nothing at all. */
 check('a day nobody has a figure for draws no line',
@@ -203,8 +203,8 @@ check('the line is coloured as the day above it - a Saturday, a holiday, today',
 /* The cells have to be built before the row is opened, because whether the
    date cell covers one line or two is not known until they are. */
 check('the day is drawn before its row is opened',
-  flat.indexOf("var cells = '', deskByEmp = {}, deskPartByEmp = {};") > -1
-  && flat.indexOf("var cells = '', deskByEmp = {}, deskPartByEmp = {};") < flat.indexOf('var deskBars = deskBarRow('), null);
+  flat.indexOf("var cells = '', deskByEmp = {};") > -1
+  && flat.indexOf("var cells = '', deskByEmp = {};") < flat.indexOf('var deskBars = deskBarRow('), null);
 
 /* ---- and the figures arriving after the grid is drawn ----
    The month is drawn before the desk figures land. Drawn without them it has
@@ -307,7 +307,7 @@ check('and the settings sheet says whether it is on',
    of colour. Nobody hovers a strip they have no reason to think is a control,
    which is why a blank one read as "nothing was recorded" for a fortnight. */
 const barOf = (name, day) => ctx.deskBarCell(ctx.deskShare(name, day), true,
-  null, name, day || '2026-11-02');
+  name, day || '2026-11-02');
 check('the strip is a way out to DeskTime, on that person and that day',
   /href="https:\/\/desktime\.com\/app\/employee\/4417722\/2026-11-02"/
     .test(barOf('Zafar Khan', '2026-11-02')), barOf('Zafar Khan', '2026-11-02'));
@@ -316,17 +316,19 @@ check('a person with no DeskTime number lands on everybody for that day, never a
     .test(barOf('Himanshu', '2026-11-02')), barOf('Himanshu', '2026-11-02'));
 check('it opens away from the record rather than over it',
   /target="_blank" rel="noopener noreferrer"/.test(barOf('Zafar Khan', '2026-11-02')), null);
-check('a blank strip is a link too \u2014 it is the one most worth following',
+/* The day that used to draw nothing is the one most worth following, and it
+   is now an ordinary bar, so it is an ordinary link. */
+check('a reading cut at midnight is a link like any other day',
   (function(){ ctx.deskTime['karan|2026-11-02'] = { i: '08:22', o: '23:59', w: 938, d: 510 };
-    const h = ctx.deskBarCell(null, true, ctx.deskSeen('karan', '2026-11-02'), 'karan', '2026-11-02');
-    return /desk-part/.test(h) && /desktime\.com/.test(h); })(), null);
+    const h = ctx.deskBarCell(ctx.deskShare('karan', '2026-11-02'), true, 'karan', '2026-11-02');
+    return /desk-bar/.test(h) && /desktime\.com/.test(h); })(), null);
 check('the address is built in one place, so the bar and the Day button cannot drift',
   /function dtDayHref\(day, name\)\{/.test(flat)
   && /var href = dtDayHref\(day, name\);/.test(flat), null);
 check('the row hands the cell the name and the date it needs to build it',
-  /deskBarCell\(byEmp\[e\.name\], true, parts\[e\.name\], e\.name, dateStr\)/.test(flat), null);
+  /deskBarCell\(byEmp\[e\.name\], true, e\.name, dateStr\)/.test(flat), null);
 check('and the day hands the row its date',
-  /deskBarRow\(emps, deskByEmp, deskPartByEmp, dateStr\)/.test(flat), null);
+  /deskBarRow\(emps, deskByEmp, dateStr\)/.test(flat), null);
 check('it looks like a control, so there is a reason to press it',
   /a\.desk-go\{display:block;text-decoration:none;cursor:pointer;\}/.test(flat), null);
 /* The six cells above it are unchanged: the day window is still a click away,
@@ -391,36 +393,37 @@ check('and the window withholds it by the same test the grid uses',
    asked why three times in one morning, each time with DeskTime open in
    the next tab showing the number the strip would not say. */
 const partOf = (name, day) =>
-  ctx.deskBarCell(ctx.deskShare(name, day), true, null, name, day);
+  ctx.deskBarCell(ctx.deskShare(name, day), true, name, day);
 const cut = partOf('karan', '2026-11-02');
-check('the strip says what DeskTime saw, in the figure DeskTime shows',
-  /<b>8:30<\/b>/.test(cut), cut);
-check('and which side of the midnight it stops at, in two words',
-  /<em>to midnight<\/em>/.test(cut), cut);
-/* And it is a bar, which is the whole of what was asked for: a filled track
-   the length of the share, not a label standing in for one. */
-check('the strip is a bar as well as a figure, filled and banded like the rest',
-  /<i style="width:100\.0%;"><\/i>/.test(cut) && /class="desk-part over"/.test(cut), cut);
+/* It is the same bar as every other day - same element, same bands, same
+   fill. A second kind of strip in one column is a second thing to learn to
+   read, and the reading is not a second kind of reading: it is measured
+   against the day like all the others. */
+check('a cut reading draws the same bar as every other day, not one of its own',
+  /<span class="desk-bar over"><i style="width:100\.0%;"><\/i><\/span>/.test(cut), cut);
 const carried = partOf('karan', '2026-11-03');
-check('a reading that carries the night before says so, and still says its figure',
-  /<b>5:34<\/b>/.test(carried) && /<em>from midnight<\/em>/.test(carried), carried);
-check('and is banded by its own share, not lumped in with the one before it',
-  /class="desk-part mid"/.test(carried) && /width:72\.0%;/.test(carried), carried);
+check('and the morning after draws one too, banded by its own share',
+  /<span class="desk-bar mid"><i style="width:72\.0%;"><\/i><\/span>/.test(carried), carried);
+check('neither carries a label of its own on the grid',
+  !/<b>/.test(cut) && !/<em>/.test(cut) && !/<b>/.test(carried), [cut, carried]);
 /* The figure on the strip and the figure in the tooltip are the same
    reading: a strip that said one number while its own title said another
    would be worse than the texture it replaced. */
-check('the figure on the strip is the figure in its own title',
-  /title="At the computer 8:30 of 7:45 of work \u00b7 110%/.test(cut)
-  || /title="At the computer 8:30 of 7:45 of work · 110%/.test(cut), cut);
+/* The figure and the reason are in the title, which is where every other
+   day's particulars already are - so nothing was lost by taking the label
+   off the bar. */
+check('the figure DeskTime filed is in the title',
+  /At the computer 8:30 of 7:45 of work/.test(cut) && /110%/.test(cut), cut);
 check('and the title still carries the reason the reading is cut',
   /[Ss]topped at midnight/.test(cut), cut);
+check('and the morning after says it carries the night before',
+  /carries the end of the night before/.test(carried), carried);
 check('it is still a link to DeskTime',
   /desktime\.com/.test(cut), cut);
 /* Dashed rather than hatched, because the thing it has to say now is a
    number, and a number on a texture is a number nobody can read. */
-check('the strip is drawn so the figure can be read on it',
-  /\.desk-part\{[^}]*border:1px dashed/.test(flat)
-  && /\.desk-part b\{/.test(flat), null);
+check('and no strip of its own is left styled for it',
+  !/desk-part/.test(flat), null);
 check('and a taller strip leaves the plain bars in the middle of the line',
   /tr\.desk-row td\{padding:1px 3px 3px;border-top:0;vertical-align:middle;\}/.test(flat), null);
 

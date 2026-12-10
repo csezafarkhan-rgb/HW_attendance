@@ -2305,19 +2305,10 @@ tr.desk-row td{padding:1px 3px 3px;border-top:0;vertical-align:middle;}
    - the opposite of what it means - twice in one morning. The hatch is now
    the track’s own grey against the track, with an edge, so the strip is
    plainly there and plainly not a filled bar. */
-.desk-part{position:relative;display:flex;align-items:center;gap:5px;height:13px;
-  padding:0 6px;border-radius:3px;border:1px dashed #94A3B8;background:#EEF1F6;
-  overflow:hidden;white-space:nowrap;}
-.desk-part>i{position:absolute;left:0;top:0;bottom:0;display:block;min-width:2px;
-  border-radius:2px;opacity:.32;}
-.desk-part.hi>i{background:#2F6FD0;}
-.desk-part.over>i{background:#2E7D5B;}
-.desk-part.mid>i{background:#E0A93B;}
-.desk-part.lo>i{background:#C9594F;}
-.desk-part b{position:relative;font-family:'IBM Plex Mono',monospace;font-size:9.5px;
-  font-weight:700;color:#2B3650;}
-.desk-part em{position:relative;font-size:9px;font-style:normal;color:#5C6880;
-  overflow:hidden;text-overflow:ellipsis;}
+/* There was a strip of its own here for a reading cut at midnight: hatched,
+   then dashed with the figure written on it. Both were answers to a day
+   that drew nothing at all, and the answer in the end was to draw the bar.
+   One bar, one way of reading it. */
 /* And the week's own reckoning, on the line that closes the week. Said rather than drawn: that line is words already, and a bar on a red cell competes with the thing the red is saying. */
 .wk-desk{opacity:.72;font-weight:600;white-space:nowrap;}
 /* Before someone joined: not a blank day, a day that is not theirs. Hatched
@@ -2411,7 +2402,7 @@ td.punches-cell{font-family:'IBM Plex Mono',monospace;font-weight:600;}
   margin-top:3px;line-height:1.5;}
 /* the strip is a way out to DeskTime, so it looks like a control */
 a.desk-go{display:block;text-decoration:none;cursor:pointer;}
-a.desk-go:hover .desk-bar,a.desk-go:hover .desk-part{
+a.desk-go:hover .desk-bar{
   outline:1px solid var(--ink-soft);outline-offset:1px;}
 .modal-day .facts{display:flex;align-items:flex-start;gap:14px;border:1px solid var(--line);
   border-radius:10px;background:#F8FAFC;padding:11px 13px 3px;margin-bottom:14px;}
@@ -9984,7 +9975,7 @@ function buildExcelBackup(){
     if(pct > 100) return 'over';
     return pct >= 75 ? 'hi' : (pct >= 50 ? 'mid' : 'lo');
   }
-  function deskBarCell(share, startsBlock, part, emp, dateStr){
+  function deskBarCell(share, startsBlock, emp, dateStr){
     var cls = 'desk-cell' + (startsBlock ? ' emp-block-start' : '');
     /* The strip opens DeskTime on that person, that day - the hours, the
        productivity bar and what the time went to. This record can say how
@@ -10006,41 +9997,24 @@ function buildExcelBackup(){
          + 'what the time went to')
       : ('Opens DeskTime’s list for this day. No DeskTime number is stored '
          + 'here for this person yet, so it lands on everybody');
-    if(!share){
-      /* A part of a night. No share is drawn from it - three quarters of a
-         night's work against a whole night's is not a finding - but the line
-         says what the reading is, so the gap is explained where it appears
-         rather than looking like a day nobody was watched on. */
-      if(part && part.mins > 0 && part.said){
-        var pSaid = 'At the computer ' + fmtMin(part.mins) + ' under this date \u2014 '
-          + part.said + '. No share of a day is made of a part of a night.';
-        return '<td class="' + cls + '" colspan="6" title="' + pSaid + '">'
-          /* The figure, written on the strip. A texture says only that
-             something is here; the question it was asked three times in a
-             morning was what. DeskTime's own number for the date, and two
-             words for which side of the midnight it stops at. */
-          + wrap('<span class="desk-part"><b>' + shotEsc(fmtMin(part.mins)) + '</b>'
-               + '<em>' + shotEsc(part.tag || 'part of a night') + '</em></span>',
-              pSaid + ' \u00b7 ' + opens)
-          + '</td>';
-      }
-      return '<td class="' + cls + '" colspan="6"></td>';
-    }
+    /* Every reading that has minutes under the date and a day to measure
+       them against now makes a share, so there is nothing left for a
+       second branch to draw. */
+    if(!share) return '<td class="' + cls + '" colspan="6"></td>';
     var fill = Math.min(100, share.pct);
     var said = 'At the computer ' + fmtMin(share.desk) + ' of ' + fmtMin(share.owed)
              + ' of work \u00b7 ' + share.pct + '%'
              + (share.pct > 100 ? ' \u2014 longer than the day asks for' : '')
              + (share.said ? ' \u00b7 ' + share.said : '');
-    /* A cut reading gets the bar every other day gets, and keeps the two
-       things a plain bar cannot say: the figure DeskTime filed under the
-       date, and which side of the midnight it stops at. */
-    var inner = share.cut
-      ? ('<span class="desk-part ' + deskBand(share.pct) + '">'
-         + '<i style="width:' + fill.toFixed(1) + '%;"></i>'
-         + '<b>' + shotEsc(fmtMin(share.desk)) + '</b>'
-         + '<em>' + shotEsc(share.cut) + '</em></span>')
-      : ('<span class="desk-bar ' + deskBand(share.pct) + (share.spans ? ' span' : '') + '">'
-         + '<i style="width:' + fill.toFixed(1) + '%;"></i></span>');
+    /* One bar, drawn one way. A cut reading was given a strip of its own -
+       dashed, with the figure and the side of the midnight written on it -
+       and a second kind of strip in the same column is a second thing to
+       learn to read. The reading is measured like every other day, so it
+       looks like every other day; what is particular about it is in the
+       title, where the particulars of every other day already are. */
+    var inner = '<span class="desk-bar ' + deskBand(share.pct)
+      + (share.spans ? ' span' : '') + '">'
+      + '<i style="width:' + fill.toFixed(1) + '%;"></i></span>';
     return '<td class="' + cls + '" colspan="6" title="' + said + '">'
       + wrap(inner, said + ' \u00b7 ' + opens)
       + '</td>';
@@ -10138,13 +10112,12 @@ function buildExcelBackup(){
       + (note ? '<i>' + shotEsc(note) + '</i>' : '') + '</div>';
   }
   function upFirst(t){ t = String(t || ''); return t.charAt(0).toUpperCase() + t.slice(1); }
-  function deskBarRow(emps, byEmp, partByEmp, dateStr){
+  function deskBarRow(emps, byEmp, dateStr){
     if(!state.deskBar) return '';
-    var parts = partByEmp || {};
-    var have = emps.filter(function(e){ return !!byEmp[e.name] || !!parts[e.name]; });
+    var have = emps.filter(function(e){ return !!byEmp[e.name]; });
     if(!have.length) return '';
     return have.map(function(e){
-      return deskBarCell(byEmp[e.name], true, parts[e.name], e.name, dateStr);
+      return deskBarCell(byEmp[e.name], true, e.name, dateStr);
     }).join('');
   }
   function wfhCellDuration(emp, dateStr, ov){
@@ -20536,7 +20509,7 @@ function buildExcelBackup(){
       /* The people are drawn before the row is opened: whether the date cell
          covers one line or two depends on whether anybody on this day has a
          desk bar under them, and that is not known until they are drawn. */
-      var cells = '', deskByEmp = {}, deskPartByEmp = {};
+      var cells = '', deskByEmp = {};
       /* A day where nobody has a bar has no line under it, and then nothing
          may cover two lines - so the cells are written with a marker where a
          rowspan would go, and the marker is answered once the day is drawn
@@ -20598,17 +20571,7 @@ function buildExcelBackup(){
              anything about the day, which has not happened yet. */
           var share = dayStillOpen ? null : deskShare(emp.name, dateStr);
           deskByEmp[emp.name] = share;
-          /* And where no share can be made of the reading, what the reading is
-             instead. Not on a day still running: half a reading of half a day
-             explains nothing. Nor on a day that asks for no work at all - a
-             Sunday was never going to carry a bar, so there is no gap on it to
-             explain, and one hatched mark would open a second line across the
-             whole of it to say so. */
-          var part = (share || dayStillOpen) ? null : deskSeen(emp.name, dateStr);
-          if(part && !(part.mins > 0 && part.said)) part = null;
-          if(part && !(deskOwedMinutes(emp.name, dateStr) > 0)) part = null;
-          deskPartByEmp[emp.name] = part;
-          var mine = (share || part) ? '' : RS;
+          var mine = share ? '' : RS;
           var hdFlag = getHalfDay(emp.name, dateStr);
           var durCls = 'dur-cell' + (hdFlag ? ' ' + hdCls(hdFlag.kind) : (rec.st==='HD' ? ' half' : '')) + (isShortLeave(emp.name, rec) ? ' short' : '');
           var selfGap = selfEntryFlagged(emp.name, dateStr);
@@ -20645,7 +20608,7 @@ function buildExcelBackup(){
           cells += '<td class="att-cell nodata-cell emp-block-start" colspan="6"'+RS+' data-emp="'+emp.name+'" data-date="'+dateStr+'">—</td>';
         }
       });
-      var deskBars = deskBarRow(emps, deskByEmp, deskPartByEmp, dateStr);
+      var deskBars = deskBarRow(emps, deskByEmp, dateStr);
       cells = cells.split(RS).join(deskBars ? ' rowspan="2"' : '');
       html += '<tr class="'+rowCls+(isWeekStart?' week-start':'')+(deskBars?' has-desk':'')+' "'+(dateStr===todayISO_full?' id="todayRow"':'')+'>'
            +  '<td class="date-col"'+(deskBars ? ' rowspan="2"' : '')+'>'+label+'</td>'
