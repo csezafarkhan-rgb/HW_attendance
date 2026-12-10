@@ -2279,7 +2279,7 @@ td.dur-cell.full{color:#000;font-weight:700;}
    because a full day filled four fifths of the bar. A day past the whole of
    it fills the bar and says so by its colour, which is what the colour is
    for. */
-tr.desk-row td{padding:1px 3px 3px;border-top:0;}
+tr.desk-row td{padding:1px 3px 3px;border-top:0;vertical-align:middle;}
 /* The bar belongs to the day above it, so there is no line between them: the
    times and the bar beneath are one cell with two things written in it. The
    cells that cover both lines keep their bottom edge - that one is the end of
@@ -2305,9 +2305,13 @@ tr.desk-row td{padding:1px 3px 3px;border-top:0;}
    - the opposite of what it means - twice in one morning. The hatch is now
    the track’s own grey against the track, with an edge, so the strip is
    plainly there and plainly not a filled bar. */
-.desk-part{position:relative;display:block;height:5px;border-radius:2px;
-  box-shadow:inset 0 0 0 1px #AEBACB;
-  background:repeating-linear-gradient(135deg,#9FADC1 0 2px,#D9E0EA 2px 5px);}
+.desk-part{position:relative;display:flex;align-items:center;gap:5px;height:13px;
+  padding:0 6px;border-radius:3px;border:1px dashed #94A3B8;background:#EEF1F6;
+  overflow:hidden;white-space:nowrap;}
+.desk-part b{font-family:'IBM Plex Mono',monospace;font-size:9.5px;font-weight:700;
+  color:#3D4A61;}
+.desk-part em{font-size:9px;font-style:normal;color:#6B7689;
+  overflow:hidden;text-overflow:ellipsis;}
 /* And the week's own reckoning, on the line that closes the week. Said rather than drawn: that line is words already, and a bar on a red cell competes with the thing the red is saying. */
 .wk-desk{opacity:.72;font-weight:600;white-space:nowrap;}
 /* Before someone joined: not a blank day, a day that is not theirs. Hatched
@@ -9887,15 +9891,18 @@ function buildExcelBackup(){
         said: 'the end of one night and the start of the next \u2014 one night of work,'
             + ' read across two dates' };
       return { mins: mine, whole: false, spans: false,
+        tag: hasFront ? 'to midnight' : 'from midnight',
         said: hasFront
           ? 'only what was done before midnight \u2014 the rest of that night is filed'
             + ' under the next date'
           : 'only what was done after midnight \u2014 that night began on the date before' };
     }
     if(deskRunsToMidnight(v)) return { mins: mine, whole: false, spans: false,
+      tag: 'to midnight',
       said: 'stopped at midnight \u2014 the rest of it is filed under the next date' };
     if(deskStartsAtMidnight(v) && deskRunsToMidnight(deskRow(emp, prev)))
       return { mins: mine, whole: false, spans: false,
+        tag: 'from midnight',
         said: 'it carries the end of the night before, and the two cannot be told apart' };
     return { mins: mine, whole: true, spans: false, said: '' };
   }
@@ -9990,7 +9997,13 @@ function buildExcelBackup(){
         var pSaid = 'At the computer ' + fmtMin(part.mins) + ' under this date \u2014 '
           + part.said + '. No share of a day is made of a part of a night.';
         return '<td class="' + cls + '" colspan="6" title="' + pSaid + '">'
-          + wrap('<span class="desk-part"></span>', pSaid + ' \u00b7 ' + opens)
+          /* The figure, written on the strip. A texture says only that
+             something is here; the question it was asked three times in a
+             morning was what. DeskTime's own number for the date, and two
+             words for which side of the midnight it stops at. */
+          + wrap('<span class="desk-part"><b>' + shotEsc(fmtMin(part.mins)) + '</b>'
+               + '<em>' + shotEsc(part.tag || 'part of a night') + '</em></span>',
+              pSaid + ' \u00b7 ' + opens)
           + '</td>';
       }
       return '<td class="' + cls + '" colspan="6"></td>';

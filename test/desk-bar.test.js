@@ -379,5 +379,43 @@ check('a day still running shows the reading but makes no share of it',
 check('and the window withholds it by the same test the grid uses',
   /var share = \(dateStr >= todayISO_full\) \? null : deskShare\(emp, dateStr\);/.test(flat), null);
 
+
+/* ---- the strip says its number ----
+   A reading cut at midnight drew a texture and no figure, so a day with
+   8:30 of DeskTime on it read as a day with nothing on it. The office
+   asked why three times in one morning, each time with DeskTime open in
+   the next tab showing the number the strip would not say. */
+const partOf = (name, day) =>
+  ctx.deskBarCell(null, true, ctx.deskSeen(name, day), name, day);
+const cut = (function(){
+  ctx.deskTime['karan|2026-12-01'] = { i: '08:22', o: '23:59', w: 937, d: 510 };
+  return partOf('karan', '2026-12-01'); })();
+check('the strip says what DeskTime saw, in the figure DeskTime shows',
+  /<b>8:30<\/b>/.test(cut), cut);
+check('and which side of the midnight it stops at, in two words',
+  /<em>to midnight<\/em>/.test(cut), cut);
+const carried = (function(){
+  ctx.deskTime['karan|2026-11-30'] = { i: '09:00', o: '23:59', w: 600, d: 400 };
+  ctx.deskTime['karan|2026-12-02'] = { i: '00:00', o: '17:49', w: 600, d: 334 };
+  ctx.deskTime['karan|2026-12-01'] = { i: '08:22', o: '23:59', w: 937, d: 510 };
+  return partOf('karan', '2026-12-02'); })();
+check('a reading that carries the night before says so, and still says its figure',
+  /<b>5:34<\/b>/.test(carried) && /<em>from midnight<\/em>/.test(carried), carried);
+/* The figure on the strip and the figure in the tooltip are the same
+   reading: a strip that said one number while its own title said another
+   would be worse than the texture it replaced. */
+check('the figure on the strip is the figure in its own title',
+  /title="At the computer 8:30 under this date/.test(cut), cut);
+check('it is still a link to DeskTime, and still plainly not a filled bar',
+  /desktime\.com/.test(cut) && /class="desk-part"/.test(cut)
+  && !/desk-bar/.test(cut), cut);
+/* Dashed rather than hatched, because the thing it has to say now is a
+   number, and a number on a texture is a number nobody can read. */
+check('the strip is drawn so the figure can be read on it',
+  /\.desk-part\{[^}]*border:1px dashed/.test(flat)
+  && /\.desk-part b\{/.test(flat), null);
+check('and a taller strip leaves the plain bars in the middle of the line',
+  /tr\.desk-row td\{padding:1px 3px 3px;border-top:0;vertical-align:middle;\}/.test(flat), null);
+
 console.log(results.every(Boolean) ? '\nALL PASS (' + results.length + ')' : '\nSOME FAILED');
 process.exitCode = results.every(Boolean) ? 0 : 1;
