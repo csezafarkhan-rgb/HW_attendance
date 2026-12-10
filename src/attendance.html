@@ -2384,6 +2384,18 @@ td.punches-cell{font-family:'IBM Plex Mono',monospace;font-weight:600;}
    next began. The width is scoped to .modal-day; every other modal in the
    file stays at 420. */
 .modal.modal-day{max-width:900px;}
+/* what DeskTime saw of the day, under the punches it is a share of */
+.modal-day .desk-fact{border:1px solid var(--line);border-radius:10px;background:#F8FAFC;
+  padding:9px 13px;margin:-4px 0 14px;font-size:12px;}
+.modal-day .desk-fact b{display:block;font-size:12.5px;font-weight:800;}
+.modal-day .desk-fact span{display:block;color:var(--ink-soft);font-size:11px;margin-top:3px;
+  font-family:'IBM Plex Mono',monospace;}
+.modal-day .desk-fact i{display:block;color:var(--ink-soft);font-size:11px;font-style:normal;
+  margin-top:3px;line-height:1.5;}
+/* the strip is a way in to the day, so it looks like one */
+td.desk-cell[data-emp]{cursor:pointer;}
+td.desk-cell[data-emp]:hover .desk-bar,td.desk-cell[data-emp]:hover .desk-part{
+  outline:1px solid var(--ink-soft);outline-offset:1px;}
 .modal-day .facts{display:flex;align-items:flex-start;gap:14px;border:1px solid var(--line);
   border-radius:10px;background:#F8FAFC;padding:11px 13px 3px;margin-bottom:14px;}
 .modal-day .facts .status-chip{margin:2px 0 0;flex:none;}
@@ -9940,27 +9952,32 @@ function buildExcelBackup(){
     if(pct > 100) return 'over';
     return pct >= 75 ? 'hi' : (pct >= 50 ? 'mid' : 'lo');
   }
-  function deskBarCell(share, startsBlock, part){
+  function deskBarCell(share, startsBlock, part, emp, dateStr){
     var cls = 'desk-cell' + (startsBlock ? ' emp-block-start' : '');
+    /* Who and when, which is all bindCellClicks wants: the strip then opens
+       the same day window the six cells above it open. A bar is the one
+       thing on this screen that said something nobody could click on. */
+    var at = (emp && dateStr) ? ' data-emp="' + String(emp).split('"').join('&quot;')
+           + '" data-date="' + dateStr + '"' : '';
     if(!share){
       /* A part of a night. No share is drawn from it - three quarters of a
          night's work against a whole night's is not a finding - but the line
          says what the reading is, so the gap is explained where it appears
          rather than looking like a day nobody was watched on. */
       if(part && part.mins > 0 && part.said){
-        return '<td class="' + cls + '" colspan="6" title="At the computer '
+        return '<td class="' + cls + '" colspan="6"' + at + ' title="At the computer '
           + fmtMin(part.mins) + ' under this date \u2014 ' + part.said
           + '. No share of a day is made of a part of a night.">'
           + '<span class="desk-part"></span></td>';
       }
-      return '<td class="' + cls + '" colspan="6"></td>';
+      return '<td class="' + cls + '" colspan="6"' + at + '></td>';
     }
     var fill = Math.min(100, share.pct);
     var said = 'At the computer ' + fmtMin(share.desk) + ' of ' + fmtMin(share.owed)
              + ' of work \u00b7 ' + share.pct + '%'
              + (share.pct > 100 ? ' \u2014 longer than the day asks for' : '')
              + (share.said ? ' \u00b7 ' + share.said : '');
-    return '<td class="' + cls + '" colspan="6" title="' + said + '">'
+    return '<td class="' + cls + '" colspan="6"' + at + ' title="' + said + '">'
       + '<span class="desk-bar ' + deskBand(share.pct) + (share.spans ? ' span' : '') + '">'
       + '<i style="width:' + fill.toFixed(1) + '%;"></i></span></td>';
   }
@@ -10012,13 +10029,58 @@ function buildExcelBackup(){
      Only the people who have a bar get a cell on it. Everybody else's day
      covers both lines instead, so a day from home or a day on leave is one
      block of colour rather than a block with an empty strip under it. */
-  function deskBarRow(emps, byEmp, partByEmp){
+  /* What DeskTime saw of this day, written in the window rather than only in
+     a tooltip on a five-pixel strip. Where no share can be made of the
+     reading - a night cut at midnight, a day that asks for no work - the
+     reason is said here, which is the one place it can be read without
+     hovering and the one place it can be read at all on a day whose bar was
+     never drawn. */
+  function deskFactHtml(emp, dateStr){
+    var v = deskRow(emp, dateStr);
+    if(!v) return '';
+    var seen = deskSeen(emp, dateStr);
+    /* Not a share on a day still running, for the reason the bar is not
+       drawn on one: an hour in, the computer has been on for most of the
+       hour the record credits, and the figure says nothing about a day that
+       has not happened. The reading itself is still shown. */
+    var share = (dateStr >= todayISO_full) ? null : deskShare(emp, dateStr);
+    var running = (dateStr >= todayISO_full);
+    var head, note = '';
+    if(share){
+      head = 'At the computer ' + fmtMin(share.desk) + ' of ' + fmtMin(share.owed)
+           + ' of work \u00b7 ' + share.pct + '%';
+      if(share.pct > 100) note = 'Longer than the day asks for.';
+      if(share.said) note = (note ? note + ' ' : '') + upFirst(share.said) + '.';
+    } else if(!seen){
+      head = 'This reading is the tail of the night before';
+      note = 'Its ' + fmtMin(Math.round(v.d || 0)) + ' is counted under '
+           + deskDayAdd(dateStr, -1) + '.';
+    } else if(seen.mins > 0 && !seen.whole){
+      head = 'At the computer ' + fmtMin(seen.mins) + ' under this date';
+      note = upFirst(seen.said) + '. No share of a day is made of a part of a night.';
+    } else if(seen.mins > 0){
+      head = 'At the computer ' + fmtMin(seen.mins);
+      note = deskOwedMinutes(emp, dateStr)
+        ? (running ? 'The day is still running — no share is made of it yet.'
+                  : 'No share is drawn: this day is not one the bar is made for.')
+        : 'This day asks for no work, so there is no share to make of it.';
+    } else {
+      head = 'DeskTime saw nothing on this day';
+    }
+    var win = (v.i && v.o) ? ('DeskTime ' + v.i + ' \u2192 ' + v.o
+      + (v.w > 0 ? (' \u00b7 ' + fmtMin(Math.round(v.w)) + ' at the machine') : '')) : '';
+    return '<div class="desk-fact"><b>' + shotEsc(head) + '</b>'
+      + (win ? '<span>' + shotEsc(win) + '</span>' : '')
+      + (note ? '<i>' + shotEsc(note) + '</i>' : '') + '</div>';
+  }
+  function upFirst(t){ t = String(t || ''); return t.charAt(0).toUpperCase() + t.slice(1); }
+  function deskBarRow(emps, byEmp, partByEmp, dateStr){
     if(!state.deskBar) return '';
     var parts = partByEmp || {};
     var have = emps.filter(function(e){ return !!byEmp[e.name] || !!parts[e.name]; });
     if(!have.length) return '';
     return have.map(function(e){
-      return deskBarCell(byEmp[e.name], true, parts[e.name]);
+      return deskBarCell(byEmp[e.name], true, parts[e.name], e.name, dateStr);
     }).join('');
   }
   function wfhCellDuration(emp, dateStr, ov){
@@ -20512,7 +20574,7 @@ function buildExcelBackup(){
           cells += '<td class="att-cell nodata-cell emp-block-start" colspan="6"'+RS+' data-emp="'+emp.name+'" data-date="'+dateStr+'">—</td>';
         }
       });
-      var deskBars = deskBarRow(emps, deskByEmp, deskPartByEmp);
+      var deskBars = deskBarRow(emps, deskByEmp, deskPartByEmp, dateStr);
       cells = cells.split(RS).join(deskBars ? ' rowspan="2"' : '');
       html += '<tr class="'+rowCls+(isWeekStart?' week-start':'')+(deskBars?' has-desk':'')+' "'+(dateStr===todayISO_full?' id="todayRow"':'')+'>'
            +  '<td class="date-col"'+(deskBars ? ' rowspan="2"' : '')+'>'+label+'</td>'
@@ -21723,12 +21785,14 @@ function buildExcelBackup(){
        is wired to a control that does not exist. */
     if(!canEdit()){
       modalBody.innerHTML = '<div class="facts">' + statusHtml + punchHtml + '</div>'
+        + deskFactHtml(emp, dateStr)
         + '<div class="save-note" style="margin-top:14px;">'
         + 'View only — this day cannot be changed from your account.'
         + '</div>';
       return;
     }
     modalBody.innerHTML = '<div class="facts">' + statusHtml + punchHtml + '</div>' +
+      deskFactHtml(emp, dateStr) +
       /* Two columns: the two marks used daily on the left, the settings that
          are changed once in a while on the right. Each is a box with its own
          heading and its own Save inside the same border. */

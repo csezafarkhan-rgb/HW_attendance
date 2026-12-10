@@ -295,5 +295,67 @@ check('it travels with the backup, like every other thing this account chose',
 check('and the settings sheet says whether it is on',
   /\['DeskTime bar', state\.deskBar \? 'on' : 'off'\]/.test(flat), null);
 
+/* ---- the bar is a way into the day ----
+   It carried the only account of itself in a title attribute on five pixels
+   of colour. Nobody hovers a strip they have no reason to think is a control,
+   which is why a blank one read as "nothing was recorded" for a fortnight. */
+check('the strip is a way into the day: it carries who and when',
+  /var at = \(emp && dateStr\) \? ' data-emp="' \+ String\(emp\)\.split/.test(flat), null);
+check('and the binding that opens a day is the one that already exists',
+  /document\.querySelectorAll\('td\[data-emp\]'\)/.test(flat), null);
+check('every one of the three cells it can draw carries it',
+  (flat.match(/colspan="6"' \+ at/g) || []).length === 3,
+  (flat.match(/colspan="6"' \+ at/g) || []).length);
+check('the row hands the cell the name and the date to carry',
+  /deskBarCell\(byEmp\[e\.name\], true, parts\[e\.name\], e\.name, dateStr\)/.test(flat), null);
+check('and the day hands the row its date',
+  /deskBarRow\(emps, deskByEmp, deskPartByEmp, dateStr\)/.test(flat), null);
+check('it looks like a control, so there is a reason to press it',
+  /td\.desk-cell\[data-emp\]\{cursor:pointer;\}/.test(flat), null);
+
+/* ---- and the window says what the reading was ---- */
+vm.runInContext("var todayISO_full = '2026-11-20';", ctx);
+vm.runInContext("function shotEsc(t){ return String(t==null?'':t)" +
+  ".replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }", ctx);
+['upFirst', 'deskFactHtml'].forEach(n => vm.runInContext(grab(APP, n), ctx));
+
+const fact = n => ctx.deskFactHtml(n, '2026-11-02');
+check('a day with a reading says the share, in words, in the window',
+  /At the computer 7:50 of 7:45 of work . 101%/.test(fact('Zafar Khan')), fact('Zafar Khan'));
+check('and the window DeskTime saw it in, so the figure can be checked',
+  /DeskTime 09:44 . 19:00/.test(fact('Zafar Khan')), fact('Zafar Khan'));
+check('a day past what it asks for says so rather than only showing a colour',
+  /Longer than the day asks for/.test(fact('Himanshu')), fact('Himanshu'));
+check('a person DeskTime has no row for gets no box at all, not an empty one',
+  fact('Nobody') === '', fact('Nobody'));
+
+/* The reason a bar is blank, which until now existed only on hover. */
+ctx.deskTime['karan|2026-11-02'] = { i: '08:22', o: '23:59', w: 938, d: 510 };
+ctx.deskTime['karan|2026-11-03'] = { i: '00:00', o: '17:49', w: 1070, d: 334 };
+check('a night cut at midnight says that, where it can be read without hovering',
+  /Stopped at midnight/.test(fact('karan')) && /part of a night/.test(fact('karan')),
+  fact('karan'));
+check('and the morning after says it carries the night before',
+  /carries the end of the night before/.test(ctx.deskFactHtml('karan', '2026-11-03')),
+  ctx.deskFactHtml('karan', '2026-11-03'));
+check('neither of them claims a percentage',
+  !/%/.test(fact('karan')) && !/%/.test(ctx.deskFactHtml('karan', '2026-11-03')), null);
+
+/* A day that asks for no work had no bar and no explanation either. */
+ctx.officialLeaves['2026-11-02'] = { name: 'Diwali' };
+check('a day that asks for no work says why there is no share',
+  /asks for no work/.test(fact('Zafar Khan')), fact('Zafar Khan'));
+delete ctx.officialLeaves['2026-11-02'];
+
+/* And today, where the bar is withheld on purpose - the window must withhold
+   it for the same reason, or the two disagree about the same day. */
+ctx.deskTime['Zafar Khan|2026-11-20'] = { i: '09:40', o: '10:30', w: 50, d: 44 };
+check('a day still running shows the reading but makes no share of it',
+  (function(){ const h = ctx.deskFactHtml('Zafar Khan', '2026-11-20');
+    return /still running/.test(h) && !/%/.test(h); })(),
+  ctx.deskFactHtml('Zafar Khan', '2026-11-20'));
+check('and the window withholds it by the same test the grid uses',
+  /var share = \(dateStr >= todayISO_full\) \? null : deskShare\(emp, dateStr\);/.test(flat), null);
+
 console.log(results.every(Boolean) ? '\nALL PASS (' + results.length + ')' : '\nSOME FAILED');
 process.exitCode = results.every(Boolean) ? 0 : 1;
