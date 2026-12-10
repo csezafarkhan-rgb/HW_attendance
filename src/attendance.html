@@ -2375,6 +2375,35 @@ td.punches-cell{font-family:'IBM Plex Mono',monospace;font-weight:600;}
 .btn.ghost{background:none;color:var(--ink-soft);border-color:var(--line-dk);}
 .btn.ghost:hover{border-color:var(--alert);color:var(--alert);}
 .save-note{font-size:10.5px;color:var(--ink-dim);margin-top:6px;text-align:center;}
+/* ---- the admin day window: one box per decision ------------------------
+   It was 420px of eight blocks run together, six of them carrying their own
+   Save, divided by nothing but a dashed rule - and the headings were
+   <label class="lbl">, a class that had no rule anywhere in this file, so
+   they inherited a plain label and sat at the same weight as the help text
+   beneath them. Nothing on screen said where one decision ended and the
+   next began. The width is scoped to .modal-day; every other modal in the
+   file stays at 420. */
+.modal.modal-day{max-width:900px;}
+.modal-day .facts{display:flex;align-items:flex-start;gap:14px;border:1px solid var(--line);
+  border-radius:10px;background:#F8FAFC;padding:11px 13px 3px;margin-bottom:14px;}
+.modal-day .facts .status-chip{margin:2px 0 0;flex:none;}
+.modal-day .facts .punch-grid{flex:1;grid-template-columns:repeat(4,1fr);margin-bottom:10px;}
+.modal-day .cols2{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;}
+.modal-day .cols2 .cl{min-width:0;}
+.modal-day .override-section{border:1px solid var(--line-dk);border-radius:10px;
+  background:var(--panel);margin:0 0 14px;padding:0 13px 12px;}
+/* the heading bar, which is what .lbl should have been all along */
+.modal-day .override-section > .lbl{display:flex;align-items:center;gap:8px;
+  margin:0 -13px 10px;padding:9px 13px;background:#F3F5F8;
+  border-bottom:1px solid var(--line);font-size:12px;font-weight:800;
+  text-transform:uppercase;letter-spacing:.05em;color:var(--ink);}
+.modal-day .override-section > .lbl span{margin-left:auto;font-size:10.5px;font-weight:600;
+  text-transform:none;letter-spacing:0;color:var(--ink-soft);text-align:right;}
+@media (max-width:860px){
+  .modal-day .cols2{grid-template-columns:1fr;}
+  .modal-day .facts{flex-wrap:wrap;}
+  .modal-day .facts .punch-grid{grid-template-columns:1fr 1fr;}
+}
 /* The reconfirm popup in front of every bulk change. Above the dropdown panels
    and the select popups (9000), so it cannot open underneath what it is about. */
 .hwc-overlay{position:fixed;inset:0;z-index:10050;display:flex;align-items:center;justify-content:center;
@@ -4662,7 +4691,7 @@ body.is-view-only table.att td.att-cell{ cursor:default !important; }
 </div>
 
 <div class="modal-overlay" id="modalOverlay">
-  <div class="modal">
+  <div class="modal modal-day">
     <div class="modal-head">
       <div><h3 id="modalName">—</h3><div class="sub" id="modalDate">—</div></div>
       <button class="modal-close" id="modalClose">✕</button>
@@ -21576,8 +21605,8 @@ function buildExcelBackup(){
                 'Nothing is wrong with a late entry — it is the gap you are being shown, not a verdict.</span>' : '')+
       '</div>';
     }
-    var manualHtml = '<div class="override-section" style="border-top:1px dashed var(--line-dk);margin-top:16px;padding-top:14px;">'+
-      '<label class="lbl">Manual attendance entry (for staff with no punch machine, e.g. based at another office)</label>'+
+    var manualHtml = '<div class="override-section">'+
+      '<label class="lbl">Manual attendance entry<span>no punch machine</span></label>'+
       selfSaid+
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">'+
         '<div><label style="font-size:10.5px;color:var(--ink-soft);display:block;margin-bottom:3px;">In time (24h, e.g. 9:30)</label><input class="ov-detail" id="manIn" placeholder="9:30" value="'+(man&&man['in']?man['in']:'').replace(/"/g,'&quot;')+'" style="margin-bottom:0;"/></div>'+
@@ -21594,7 +21623,7 @@ function buildExcelBackup(){
          minutes still count until the tick below is set. It is shown in their
          words so the office is deciding on what was actually said. */
       var plea = getLatePlea(emp, dateStr);
-      lateExcuseHtml = '<div class="override-section" style="border-top:1px dashed var(--line-dk);margin-top:16px;padding-top:14px;">'+
+      lateExcuseHtml = '<div class="override-section">'+
         '<label class="lbl">Late arrival</label>'+
         /* Their own account of it, which is not a request. They marked the day
            late themselves and wrote down why; the minutes stand unless the
@@ -21613,7 +21642,7 @@ function buildExcelBackup(){
     // judge against it, so a changed start time doesn't read as lateness.
     var dsCur = getDayShift(emp, dateStr);
     var dsStd = getShift(emp, dateStr);
-    var dayShiftHtml = '<div class="override-section" style="border-top:1px dashed var(--line-dk);margin-top:16px;padding-top:14px;">'+
+    var dayShiftHtml = '<div class="override-section">'+
       '<label class="lbl">Shift for this day</label>'+
       '<div style="font-size:11.5px;color:var(--ink-soft);margin-bottom:8px;">Standing shift: <b>'+dsStd+'</b>'+
         (dsCur ? ' \u00b7 <b style="color:#D9622E">changed to '+dsCur+'</b>' : '')+'</div>'+
@@ -21644,7 +21673,7 @@ function buildExcelBackup(){
 
     // Approve a part-day absence, so the week stops counting it as a shortfall.
     var hdCur = getHalfDay(emp, dateStr);
-    var halfDayHtml = '<div class="override-section" style="border-top:1px dashed var(--line-dk);margin-top:16px;padding-top:14px;">'+
+    var halfDayHtml = '<div class="override-section">'+
       '<label class="lbl">Part-day leave</label>'+
       '<div style="font-size:11.5px;color:var(--ink-soft);margin-bottom:8px;">'+
         (hdCur ? ('Approved: <b>'+hdLabel(hdCur.kind)+'</b>')
@@ -21666,7 +21695,7 @@ function buildExcelBackup(){
     var earlyExcuseHtml = '';
     if(rec && isEarly(emp, rec)){
       var exq = getEarlyExcuse(emp, dateStr);
-      earlyExcuseHtml = '<div class="override-section" style="border-top:1px dashed var(--line-dk);margin-top:16px;padding-top:14px;">'+
+      earlyExcuseHtml = '<div class="override-section">'+
         '<label class="lbl">Early departure</label>'+
         '<div style="font-size:11.5px;color:var(--ink-soft);margin-bottom:8px;">Left '+minsSaid(getLateEarly(emp, rec).early)+' before shift end.</div>'+
         '<label style="display:flex;align-items:center;gap:8px;font-size:12.5px;margin-bottom:8px;font-weight:600;"><input type="checkbox" id="earlyExcuseChk" '+(exq?'checked':'')+'> Excused</label>'+
@@ -21677,7 +21706,7 @@ function buildExcelBackup(){
 
     var mispunchHtml = '';
     if(rec){
-      mispunchHtml = '<div class="override-section" style="border-top:1px dashed var(--line-dk);margin-top:16px;padding-top:14px;">'+
+      mispunchHtml = '<div class="override-section">'+
         '<label class="lbl">Data correction</label>'+
         '<label style="display:flex;align-items:center;gap:8px;font-size:12.5px;margin-bottom:8px;font-weight:600;"><input type="checkbox" id="mispunchChk" '+(mp?'checked':'')+'/> Mark as Mispunch (missing / incorrect punch)</label>'+
         '<div style="font-size:11.5px;color:var(--ink-soft);margin:-4px 0 8px;">Weekly hours then count the day as ending at the shift’s out time, and it is not marked as leaving early.</div>'+
@@ -21693,14 +21722,19 @@ function buildExcelBackup(){
        hiding pieces means there is nothing left to click, and no handler below
        is wired to a control that does not exist. */
     if(!canEdit()){
-      modalBody.innerHTML = statusHtml + punchHtml
+      modalBody.innerHTML = '<div class="facts">' + statusHtml + punchHtml + '</div>'
         + '<div class="save-note" style="margin-top:14px;">'
         + 'View only — this day cannot be changed from your account.'
         + '</div>';
       return;
     }
-    modalBody.innerHTML = statusHtml + punchHtml +
-      '<label style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;display:block;margin-bottom:8px;">Mark as off-site (optional)</label>'+
+    modalBody.innerHTML = '<div class="facts">' + statusHtml + punchHtml + '</div>' +
+      /* Two columns: the two marks used daily on the left, the settings that
+         are changed once in a while on the right. Each is a box with its own
+         heading and its own Save inside the same border. */
+      '<div class="cols2"><div class="cl">' +
+      '<div class="override-section">' +
+      '<label class="lbl">Off-site mark<span>optional</span></label>'+
       catRowHtml+
       '<input class="ov-detail" id="ovDetail" style="display:'+(showDetail?'block':'none')+'" placeholder="'+(ov && OV_CATS[ov.cat] ? (OV_CATS[ov.cat].placeholder||''):'')+'" value="'+detailVal.replace(/"/g,'&quot;')+'"/>'+
       '<div id="ovDurationWrap" style="display:'+(showDuration?'block':'none')+';margin-bottom:10px;">'+
@@ -21727,7 +21761,10 @@ function buildExcelBackup(){
       '<textarea class="ov-reason" id="ovReason" placeholder="Optional note…">'+escapeHtml(reasonVal)+'</textarea>'+
       '<div class="modal-actions"><button class="btn ghost" id="ovClear">Clear Mark</button><button class="btn primary" id="ovSave">Save</button></div>'+
       '<div class="save-note" id="ovSaveNote">'+(ov ? 'Currently marked: '+escapeHtml((OV_CATS[ov.cat]||OV_CATS.OTHER).tag(ov.detail)) : 'Visible to everyone viewing this dashboard.')+'</div>'+
-      manualHtml + dayShiftHtml + halfDayHtml + lateExcuseHtml + earlyExcuseHtml + mispunchHtml;
+      '</div>' + manualHtml +
+      '</div><div class="cl">' +
+      dayShiftHtml + halfDayHtml + lateExcuseHtml + earlyExcuseHtml + mispunchHtml +
+      '</div></div>';
 
     var selectedCat = ov ? ov.cat : null;
     Array.prototype.forEach.call(modalBody.querySelectorAll('.ov-cat'), function(opt){
