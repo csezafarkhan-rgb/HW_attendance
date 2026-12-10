@@ -6142,22 +6142,38 @@ async function pullDeskTime(orgId, day) {
    nothing; it is still kept to the people whose id is known, so a roll that
    grows does not turn into a sweep of the whole company. */
 const DESKTIME_ONE = 'https://desktime.com/api/v2/json/employee';
+/* The employee record carries `activeProject` - one name, no figure, and
+   only whichever was running last. The projects with their times are a
+   call of their own. It is asked for second and allowed to fail: an office
+   that tags no projects gets no answer here and loses nothing by it. */
+const DESKTIME_PROJECTS = 'https://desktime.com/api/v2/json/employee/projects';
 /* Projects and apps come back as a list, or as an object keyed by id, or not
    at all, and the field holding the figure has had several names. All of it
    is read the same way, and anything that cannot be read is dropped rather
    than guessed at. */
 function dtRows(v) {
-  if (!v) return [];
-  const list = Array.isArray(v) ? v
-    : (typeof v === 'object' ? Object.keys(v).map(k => v[k]) : []);
-  return list.map(r => {
-    if (!r || typeof r !== 'object') return null;
-    const name = String(r.name || r.title || r.project || r.projectName
-                        || r.app || r.application || r.appName || '').trim();
-    const mins = dtMinutes(r.time !== undefined ? r.time
-                           : r.duration !== undefined ? r.duration
-                           : r.timeSpent !== undefined ? r.timeSpent
-                           : r.seconds);
+  if (!v || typeof v !== 'object') return [];
+  /* Three shapes, and the third is the one that was actually sent: a list
+     of records, an object of records keyed by id, or a bare map of name to
+     seconds - { "Google Chrome": 11520, … }. The first reader wanted a
+     record every time and threw away all nine people's days, because under
+     a bare map every value is a number and a number has no .name. Where the
+     value is not a record, the key is the name and the value is the figure. */
+  const pairs = Array.isArray(v) ? v.map(r => ['', r])
+                                 : Object.keys(v).map(k => [k, v[k]]);
+  return pairs.map(([key, r]) => {
+    if (r && typeof r === 'object') {
+      const name = String(r.name || r.title || r.project || r.projectName
+                          || r.app || r.application || r.appName || key || '').trim();
+      const mins = dtMinutes(r.time !== undefined ? r.time
+                             : r.duration !== undefined ? r.duration
+                             : r.timeSpent !== undefined ? r.timeSpent
+                             : r.seconds !== undefined ? r.seconds
+                             : r.value);
+      return (name && mins > 0) ? { n: name.slice(0, 60), m: mins } : null;
+    }
+    const mins = dtMinutes(r);
+    const name = String(key || '').trim();
     return (name && mins > 0) ? { n: name.slice(0, 60), m: mins } : null;
   }).filter(Boolean).sort((a, b) => b.m - a.m).slice(0, 6);
 }
@@ -6167,7 +6183,7 @@ async function pullDeskWork(orgId, day, ids, key) {
   if (!who.length) return { ok: true, wrote: 0, asked: 0, note: 'no ids yet' };
   const kv = await sharedKeys(orgId, ['deskWork']);
   const store = parseJson(kv.deskWork) || {};
-  let wrote = 0, failed = 0, empty = 0, fields = [];
+  let wrote = 0, failed = 0, empty = 0, fields = [], projFields = [], shape = {};
   for (const name of who) {
     let body = null;
     try {
@@ -6180,8 +6196,32 @@ async function pullDeskWork(orgId, day, ids, key) {
     /* Reported back so the field names can be checked in one look, the same
        way the summary's are. */
     if (!fields.length) fields = Object.keys(body).slice(0, 25);
-    const projects = dtRows(body.projects || body.project);
     const apps = dtRows(body.apps || body.applications || body.app);
+    /* Reported so the shape can be read off the result rather than guessed
+       at a second time: how many rows came, and what one of them looks
+       like. Keys and types only - no names, no figures. */
+    if (!shape.rows) {
+      const raw = body.apps || body.applications || body.app;
+      if (raw && typeof raw === 'object') {
+        const ks = Array.isArray(raw) ? raw : Object.keys(raw).map(k => raw[k]);
+        shape = { rows: ks.length,
+                  of: Array.isArray(raw) ? 'list' : 'map',
+                  val: ks.length ? typeof ks[0] : 'none',
+                  keys: (ks.length && ks[0] && typeof ks[0] === 'object')
+                        ? Object.keys(ks[0]).slice(0, 12) : [] };
+      }
+    }
+    let projects = [];
+    try {
+      const pr = await fetch(DESKTIME_PROJECTS + '?id=' + encodeURIComponent(ids[name])
+                             + '&date=' + encodeURIComponent(day),
+                             { headers: { Accept: 'application/json', 'X-API-Key': key } });
+      const pb = JSON.parse(await pr.text());
+      if (pb && typeof pb === 'object' && !pb.error) {
+        projects = dtRows(pb.projects || pb.project || pb);
+        if (!projFields.length) projFields = Object.keys(pb).slice(0, 15);
+      }
+    } catch (e) { /* no projects is not a failure */ }
     if (!projects.length && !apps.length) { empty++; continue; }
     store[name + '|' + day] = { p: projects, a: apps };
     wrote++;
@@ -6193,7 +6233,7 @@ async function pullDeskWork(orgId, day, ids, key) {
        DO UPDATE SET value = EXCLUDED.value, updated_at = now(), version = kv.version + 1`,
       [orgId, JSON.stringify(store)]);
   }
-  return { ok: true, wrote, failed, empty, asked: who.length, fields };
+  return { ok: true, wrote, failed, empty, asked: who.length, fields, projFields, shape };
 }
 /* A Saturday worked from home, written from what the computer saw.
 

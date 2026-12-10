@@ -1044,11 +1044,33 @@ function grab(src, name) {
 
     /* Projects and apps come back as a list, or as an object keyed by id,
        and the field holding the figure has had several names. */
-    check('rows are read whether they arrive as a list or as an object',
+    /* Three shapes, and the third is what DeskTime actually sends: a bare
+       map of name to seconds. The first reader wanted a record every time,
+       so under that map every value was a number, every number had no
+       .name, and all nine people's days were thrown away - the pass
+       reported nine empty and wrote nothing. */
+    check('rows are read as a list, as a map of records, or as a map of seconds',
       (() => {
         const f = grab(SRV, 'dtRows');
-        return /Array\.isArray\(v\) \? v/.test(f)
-          && /Object\.keys\(v\)\.map\(k => v\[k\]\)/.test(f);
+        return /Array\.isArray\(v\) \? v\.map\(r => \['', r\]\)/.test(f)
+          && /Object\.keys\(v\)\.map\(k => \[k, v\[k\]\]\)/.test(f)
+          && /const mins = dtMinutes\(r\);/.test(f);
+      })());
+    check('where the value is not a record, the key is the name',
+      (() => {
+        const f = grab(SRV, 'dtRows');
+        return /const name = String\(key \|\| ''\)\.trim\(\);/.test(f);
+      })());
+    /* The employee record carries activeProject - one name and no figure.
+       The projects with their times are an endpoint of their own, asked for
+       second and allowed to fail: an office that tags none loses nothing. */
+    check('projects are asked for on their own endpoint',
+      /const DESKTIME_PROJECTS = 'https:\/\/desktime\.com\/api\/v2\/json\/employee\/projects'/.test(SRV));
+    check('and a day with no projects is still a day with apps',
+      (() => {
+        const f = grab(SRV, 'pullDeskWork');
+        return /catch \(e\) \{ \/\* no projects is not a failure \*\//.test(f)
+          && /if \(!projects\.length && !apps\.length\)/.test(f);
       })());
     check('longest first, and only the first handful',
       /\.sort\(\(a, b\) => b\.m - a\.m\)\.slice\(0, 6\)/.test(SRV));
