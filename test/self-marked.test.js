@@ -408,19 +408,31 @@ const parse = v => (v === null || v === false) ? v : JSON.parse(v);
   /* Clocking in starts a day, and a day started by mistake is put right by
      clocking out. Clocking out ENDS one, and a day ended by a stray tap has
      to be put right by somebody else - so that one is held, not tapped. */
-  check('clocking in is a tap; clocking out is a two-second hold',
+  /* Clocking out was a two-second press-and-hold. mouseleave cancelled it,
+     so a few pixels of drift on a trackpad ended the hold silently - back to
+     the same words, nothing sent, nothing said. A press that failed and a
+     press never made looked identical, and two people spent a fortnight
+     reporting that clocking out did not work while their days went
+     unclosed. It is a question now, which cannot fail quietly. */
+  check('both buttons are a plain press; the hold is gone',
     /ckInBtn\.addEventListener\('click'/.test(card)
-    && /var HOLD = 2000/.test(card)
-    && /b\.addEventListener\('touchstart', start, \{ passive: false \}\)/.test(card));
-  check('the bar is the whole of the feedback, and letting go empties it',
-    /id="ckFill"/.test(card) && /paint\(0\);/.test(card)
-    && /Keep holding/.test(card) && /Hold to clock out/.test(card));
-  check('and only a full hold sends anything',
-    /if\(p >= 1\)\{\s*\r?\n\s*sent = true;/.test(card));
-  /* A keyboard cannot press and hold. */
-  check('a keyboard is asked the same question in words',
-    /e\.key !== 'Enter' && e\.key !== ' '/.test(card)
-    && /Clock out now\?/.test(card));
+    && /b\.addEventListener\('click'/.test(card)
+    && !/var HOLD = 2000/.test(card)
+    && !/addEventListener\('mousedown'/.test(card)
+    && !/addEventListener\('mouseleave'/.test(card));
+  check('and nothing is left of the filling bar it used to need',
+    !/ckFill/.test(card) && !/ckTxt/.test(card)
+    && !/ck-hold/.test(card) && !/ck-fill/.test(card)
+    && !/requestAnimationFrame/.test(card));
+  check('clocking out asks before it ends the day',
+    /Clock out now\?/.test(card)
+    && /confirmLabel: 'Clock out'/.test(card)
+    && /if\(ok\) ckGo\(b, 'out'/.test(card));
+  /* A button fires click on Enter and the space bar, so the keyboard needs
+     no path of its own any more - it walks the one everybody else does. */
+  check('the keyboard needs no second path of its own',
+    !/e\.key !== 'Enter'/.test(card)
+    && /<button type="button" class="ck-go out" id="ckOut">Clock out<\/button>/.test(card));
   /* A figure that does not move is one nobody believes is live. */
   check('the time they have been in runs, by the second',
     /function ckRunning\(markedIn\)/.test(APP)
@@ -475,12 +487,33 @@ const parse = v => (v === null || v === false) ? v : JSON.parse(v);
   check('the day is read and written under one lock',
     (() => {
       const route = SRC.slice(SRC.indexOf("app.post('/api/clock'"),
-                              SRC.indexOf("app.post('/api/clock'") + 6200);
+                              SRC.indexOf("app.post('/api/clock'") + 8000);
       return /await client\.query\('BEGIN'\)/.test(route)
         && /FOR UPDATE/.test(route)
         && /INSERT INTO kv/.test(route)
         && /await client\.query\('COMMIT'\)/.test(route);
     })());
+  /* A press wrote a change_log row and nothing else: that row says only
+     that manualRecords moved, not who moved it or which day. When somebody
+     said they had clocked in on a day the record had nothing for, there was
+     no way to tell a failed press from a press never made without reading
+     the database by hand - which is exactly what it took. */
+  check('a clock press is written into the history the office reads',
+    (() => {
+      const route = SRC.slice(SRC.indexOf("app.post('/api/clock'"),
+                              SRC.indexOf("app.post('/api/clock'") + 8000);
+      return /addHistory\(client, orgId, req\.session\.userId, name, 'manualRecords'/.test(route)
+        && /item: key, before: clockWas, after: clockNow/.test(route);
+    })());
+  check('and under the same day the mark itself is written under',
+    (() => {
+      const route = SRC.slice(SRC.indexOf("app.post('/api/clock'"),
+                              SRC.indexOf("app.post('/api/clock'") + 8000);
+      const h = route.indexOf('addHistory('), c = route.indexOf("query('COMMIT')");
+      return h > -1 && c > -1 && h < c;
+    })());
+  check('it says which half of the day was pressed, so the two can be told apart',
+    /by: 'clocked ' \+ which/.test(SRC));
   /* ---- a press must not undo the card reader ----
      A mark made on the portal has always sat over the reader's row for the
      same day. That was safe while a day had to be typed, because nobody typed

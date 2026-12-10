@@ -3459,13 +3459,8 @@ table.dash-table tr:hover td{background:#F7F9FC;}
 .ck-run b{ font-size:34px; font-weight:800; color:var(--ink); font-variant-numeric:tabular-nums;
   letter-spacing:.01em; }
 .ck-run span{ font-size:12.5px; color:var(--ink-soft); }
-/* Held, not tapped. The bar fills under the words; the words say what is
-   happening, so nothing else has to. */
-.ck-hold{ position:relative; overflow:hidden; -webkit-user-select:none; user-select:none;
-  -webkit-touch-callout:none; touch-action:none; }
-.ck-fill{ position:absolute; left:0; top:0; bottom:0; width:0;
-  background:rgba(255,255,255,.26); pointer-events:none; }
-.ck-txt{ position:relative; }
+/* There was a filling bar here, for a clock-out that had to be held down
+   for two seconds. It is a question now. */
 .ck-why{ font-size:12px; color:var(--ink-soft); line-height:1.55; margin-top:10px; max-width:460px; }
 .ck-set{ border:1px solid #CFE6D8; background:#F7FBF8; border-radius:12px; padding:14px 16px;
   max-width:460px; }
@@ -24033,15 +24028,23 @@ function buildExcelBackup(){
         html += '<div class="ck-lab">You are clocked in</div>'
           + '<div class="ck-run"><b id="ckRun">' + shotEsc(ckRunning(inAt)) + '</b>'
           +   '<span>since ' + shotEsc(fmtTime(inAt)) + '</span></div>'
-          /* Clocking out ends the day, and a day ended by a stray tap has to be
-             put right by somebody else. Held for two seconds it cannot happen
-             by accident, and letting go early does nothing at all. */
-          + '<button type="button" class="ck-go out ck-hold" id="ckOut">'
-          +   '<span class="ck-fill" id="ckFill"></span>'
-          +   '<span class="ck-txt" id="ckTxt">Hold to clock out</span>'
-          + '</button>'
-          + '<div class="ck-why">Press and hold for two seconds. Let go and nothing '
-          +   'happens.</div>';
+          /* Clocking out ends the day, and a day ended by a stray tap has to
+             be put right by somebody else, so it is asked before it is done.
+
+             It was a two-second hold. The hold was cancelled by mouseleave,
+             so a few pixels of drift on a trackpad ended it - silently, back
+             to “Hold to clock out”, nothing sent and nothing said. A press
+             that failed and a button never pressed looked exactly the same,
+             and two people spent a fortnight reporting that clocking out did
+             not work. Their days went unclosed and the office had to correct
+             them by hand.
+
+             A question cannot fail quietly: either it is on the screen or
+             the press did not land. It also answers the keyboard, which a
+             hold never could and which needed a second path of its own. */
+          + '<button type="button" class="ck-go out" id="ckOut">Clock out</button>'
+          + '<div class="ck-why">You will be asked to confirm before the day is '
+          +   'closed.</div>';
       } else {
         html += '<div class="ck-set"><div class="ck-lab">Done for the day</div>'
           + '<div class="ck-times">' + shotEsc(fmtTime(inAt)) + ' <i>→</i> '
@@ -24333,14 +24336,12 @@ function buildExcelBackup(){
     /* One press, one request, and the server decides the time. The button is
        shut the moment it is pressed: a second press is a slip, and the server
        refuses it anyway, but it should not be possible to make. */
-    /* Sending the press, which both the plain button and the held one end in.
-       The label lives in a span on the held button and on the button itself on
-       the plain one, so it is set through one place. */
+    /* Sending the press. Both buttons are plain buttons now, so the label is
+       the button's own text. */
     var ckGo = function(btn, which, saying){
       if(!btn) return;
-      var txt = btn.querySelector('.ck-txt');
-      var was = txt ? txt.textContent : btn.textContent;
-      var label = function(t){ if(txt) txt.textContent = t; else btn.textContent = t; };
+      var was = btn.textContent;
+      var label = function(t){ btn.textContent = t; };
       btn.disabled = true;
       label(saying);
       fetch('/api/clock', { method: 'POST', credentials: 'same-origin',
@@ -24391,59 +24392,20 @@ function buildExcelBackup(){
     if(ckInBtn) ckInBtn.addEventListener('click', function(){
       ckGo(ckInBtn, 'in', 'Clocking in…');
     });
-    /* Clocking out is held. The bar is the whole of the feedback: it fills
-       while the finger is down, empties the moment it lifts, and only a full
-       one sends anything. */
+    /* Clocking out is asked. One press, one question, and the answer is the
+       whole of the safeguard - the same question the keyboard was already
+       being asked, now asked of everybody. A button answers Enter and the
+       space bar by firing click, so there is one path where there were two. */
     (function(){
       var b = document.getElementById('ckOut');
       if(!b) return;
-      var fill = document.getElementById('ckFill'), txt = document.getElementById('ckTxt');
-      var HOLD = 2000, began = 0, raf = 0, sent = false;
-      var paint = function(p){ if(fill) fill.style.width = (p * 100).toFixed(1) + '%'; };
-      var stop = function(){
-        if(sent) return;
-        if(raf) cancelAnimationFrame(raf);
-        raf = 0; began = 0;
-        paint(0);
-        if(txt) txt.textContent = 'Hold to clock out';
-      };
-      var step = function(){
-        if(!began || sent) return;
-        var p = Math.min(1, (Date.now() - began) / HOLD);
-        paint(p);
-        if(txt && p < 1) txt.textContent = 'Keep holding…';
-        if(p >= 1){
-          sent = true; began = 0;
-          if(raf) cancelAnimationFrame(raf);
-          raf = 0;
-          ckGo(b, 'out', 'Clocking out…');
-          return;
-        }
-        raf = requestAnimationFrame(step);
-      };
-      var start = function(e){
-        if(sent || b.disabled) return;
-        if(e && e.cancelable && e.preventDefault) e.preventDefault();
-        began = Date.now();
-        if(raf) cancelAnimationFrame(raf);
-        raf = requestAnimationFrame(step);
-      };
-      b.addEventListener('mousedown', start);
-      b.addEventListener('touchstart', start, { passive: false });
-      ['mouseup', 'mouseleave', 'touchend', 'touchcancel', 'blur'].forEach(function(ev){
-        b.addEventListener(ev, stop);
-      });
-      /* A keyboard cannot press and hold, so it is asked instead - the same
-         question the hold is asking with time. */
-      b.addEventListener('keydown', function(e){
-        if(e.key !== 'Enter' && e.key !== ' ') return;
-        e.preventDefault();
-        if(sent || b.disabled) return;
+      b.addEventListener('click', function(){
+        if(b.disabled) return;
         hwConfirm({ title: 'Clock out now?',
           message: 'This ends your day on the record. Putting it right afterwards '
                  + 'takes a request to the office.',
           confirmLabel: 'Clock out' }).then(function(ok){
-          if(ok){ sent = true; ckGo(b, 'out', 'Clocking out…'); }
+          if(ok) ckGo(b, 'out', 'Clocking out…');
         });
       });
     })();

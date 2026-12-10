@@ -2067,6 +2067,20 @@ app.post('/api/clock', requireAuth, express.json({ limit: '2kb' }), async (req, 
                      updated_by = EXCLUDED.updated_by`,
       [orgId, JSON.stringify(store), req.session.userId]);
     await logChange(client, orgId, 'manualRecords', null, req.session.userId);
+    /* And a line in the history the office reads. The press wrote a
+       change_log row, which says only that manualRecords moved - not who,
+       not which day, not which half of it. So when somebody said they had
+       clocked in on a day the record had nothing for, there was no way to
+       tell a press that failed from a press never made without reading the
+       database by hand. Written in the same transaction as the mark, so a
+       mark on the record always has the line that explains it. */
+    const clockWas = had
+      ? JSON.stringify({ 'in': had['in'] || '', out: had.out || '' })
+      : null;
+    const clockNow = JSON.stringify({ 'in': next['in'] || '', out: next.out || '',
+                                      by: 'clocked ' + which });
+    await addHistory(client, orgId, req.session.userId, name, 'manualRecords',
+      [{ item: key, before: clockWas, after: clockNow }]);
     await client.query('COMMIT');
     res.json({ ok: true, day, 'in': next['in'], out: next.out, which, at: hhmm,
       /* Said so the card can tell them their day starts from the card reader's
