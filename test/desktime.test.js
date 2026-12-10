@@ -473,7 +473,9 @@ function grab(src, name) {
   const page = APP.slice(APP.indexOf('function renderDeskTimePage('),
                          APP.indexOf('function dtWire('));
   const link = grab(APP, 'dtShotLink');
-  const dayl = grab(APP, 'dtDayLink');
+  /* The address is built in dtDayHref now, so the door is the two of them
+     together - which is also the check that they are still wired up. */
+  const dayl = grab(APP, 'dtDayHref') + grab(APP, 'dtDayLink');
   const dayrow = grab(APP, 'dtDayRow');
   check('there is a column for what DeskTime has on the day',
     page.indexOf('>On DeskTime<') > -1 && page.indexOf('What it saw') > -1);

@@ -50,6 +50,13 @@ const ctx = {
   console, Math, String, Number, Object, Array, Date, isNaN,
   deskTime: DESK,
   state: { deskBar: true },
+  /* Aman has a DeskTime number on file; nobody else does, so both halves of
+     the link - the person's own day and the fallback to everybody's - are
+     exercised by the same run. */
+  deskTimeIds: { 'Zafar Khan': '4417722' },
+  shotEsc: t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
+  encodeURIComponent,
   LUNCH_BREAK_MIN: 45, BREAK1_MIN: 15, BREAK2_MIN: 15, BREAK_ALLOW_MIN: 75,
   overrides: {}, halfDays: {}, officialLeaves: {},
   getShift: () => '9:30-6:30',
@@ -62,7 +69,7 @@ const ctx = {
 };
 vm.createContext(ctx);
 ['pad2', 'toMin', 'parseShift', 'approvedMinutes', 'deskSeenMinutes', 'deskSeen', 'deskDayAdd', 'deskRow', 'deskStartsAtMidnight', 'deskRunsToMidnight', 'fmtMin', 'deskOwedMinutes',
- 'deskShare', 'deskBand', 'deskBarCell', 'deskBarRow']
+ 'deskShare', 'deskBand', 'dtDayHref', 'deskBarCell', 'deskBarRow']
   .forEach(n => vm.runInContext(grab(APP, n), ctx));
 vm.runInContext('var DESK_TRACK = 125;', ctx);
 
@@ -299,19 +306,34 @@ check('and the settings sheet says whether it is on',
    It carried the only account of itself in a title attribute on five pixels
    of colour. Nobody hovers a strip they have no reason to think is a control,
    which is why a blank one read as "nothing was recorded" for a fortnight. */
-check('the strip is a way into the day: it carries who and when',
-  /var at = \(emp && dateStr\) \? ' data-emp="' \+ String\(emp\)\.split/.test(flat), null);
-check('and the binding that opens a day is the one that already exists',
-  /document\.querySelectorAll\('td\[data-emp\]'\)/.test(flat), null);
-check('every one of the three cells it can draw carries it',
-  (flat.match(/colspan="6"' \+ at/g) || []).length === 3,
-  (flat.match(/colspan="6"' \+ at/g) || []).length);
-check('the row hands the cell the name and the date to carry',
+const barOf = (name, day) => ctx.deskBarCell(ctx.deskShare(name, day), true,
+  null, name, day || '2026-11-02');
+check('the strip is a way out to DeskTime, on that person and that day',
+  /href="https:\/\/desktime\.com\/app\/employee\/4417722\/2026-11-02"/
+    .test(barOf('Zafar Khan', '2026-11-02')), barOf('Zafar Khan', '2026-11-02'));
+check('a person with no DeskTime number lands on everybody for that day, never a dead link',
+  /href="https:\/\/desktime\.com\/app\/team-members\/2026-11-02"/
+    .test(barOf('Himanshu', '2026-11-02')), barOf('Himanshu', '2026-11-02'));
+check('it opens away from the record rather than over it',
+  /target="_blank" rel="noopener noreferrer"/.test(barOf('Zafar Khan', '2026-11-02')), null);
+check('a blank strip is a link too \u2014 it is the one most worth following',
+  (function(){ ctx.deskTime['karan|2026-11-02'] = { i: '08:22', o: '23:59', w: 938, d: 510 };
+    const h = ctx.deskBarCell(null, true, ctx.deskSeen('karan', '2026-11-02'), 'karan', '2026-11-02');
+    return /desk-part/.test(h) && /desktime\.com/.test(h); })(), null);
+check('the address is built in one place, so the bar and the Day button cannot drift',
+  /function dtDayHref\(day, name\)\{/.test(flat)
+  && /var href = dtDayHref\(day, name\);/.test(flat), null);
+check('the row hands the cell the name and the date it needs to build it',
   /deskBarCell\(byEmp\[e\.name\], true, parts\[e\.name\], e\.name, dateStr\)/.test(flat), null);
 check('and the day hands the row its date',
   /deskBarRow\(emps, deskByEmp, deskPartByEmp, dateStr\)/.test(flat), null);
 check('it looks like a control, so there is a reason to press it',
-  /td\.desk-cell\[data-emp\]\{cursor:pointer;\}/.test(flat), null);
+  /a\.desk-go\{display:block;text-decoration:none;cursor:pointer;\}/.test(flat), null);
+/* The six cells above it are unchanged: the day window is still a click away,
+   and it is still the only place the reading is written in words. */
+check('the day window is still reached from the cells above, not from the bar',
+  /document\.querySelectorAll\('td\[data-emp\]'\)/.test(flat)
+  && !/desk-cell\[data-emp\]/.test(flat), null);
 
 /* ---- and the window says what the reading was ---- */
 vm.runInContext("var todayISO_full = '2026-11-20';", ctx);

@@ -2298,9 +2298,16 @@ tr.desk-row td{padding:1px 3px 3px;border-top:0;}
 .desk-bar.span{background:repeating-linear-gradient(90deg,#C3CEDE 0 3px,#D7DFEA 3px 6px);}
 /* And a reading that is only a part of a night: no share is drawn from it, but
    the line is not left blank either - hatched, so it reads as a figure that
-   cannot be used rather than as a day nobody was watched on. */
+   cannot be used rather than as a day nobody was watched on.
+
+   It was hatched in #DCE3EC on #EDF1F6, five pixels tall. On a white row at
+   any ordinary zoom that is white, and it was read as "DeskTime saw nothing"
+   - the opposite of what it means - twice in one morning. The hatch is now
+   the track’s own grey against the track, with an edge, so the strip is
+   plainly there and plainly not a filled bar. */
 .desk-part{position:relative;display:block;height:5px;border-radius:2px;
-  background:repeating-linear-gradient(135deg,#DCE3EC 0 3px,#EDF1F6 3px 6px);}
+  box-shadow:inset 0 0 0 1px #AEBACB;
+  background:repeating-linear-gradient(135deg,#9FADC1 0 2px,#D9E0EA 2px 5px);}
 /* And the week's own reckoning, on the line that closes the week. Said rather than drawn: that line is words already, and a bar on a red cell competes with the thing the red is saying. */
 .wk-desk{opacity:.72;font-weight:600;white-space:nowrap;}
 /* Before someone joined: not a blank day, a day that is not theirs. Hatched
@@ -2392,9 +2399,9 @@ td.punches-cell{font-family:'IBM Plex Mono',monospace;font-weight:600;}
   font-family:'IBM Plex Mono',monospace;}
 .modal-day .desk-fact i{display:block;color:var(--ink-soft);font-size:11px;font-style:normal;
   margin-top:3px;line-height:1.5;}
-/* the strip is a way in to the day, so it looks like one */
-td.desk-cell[data-emp]{cursor:pointer;}
-td.desk-cell[data-emp]:hover .desk-bar,td.desk-cell[data-emp]:hover .desk-part{
+/* the strip is a way out to DeskTime, so it looks like a control */
+a.desk-go{display:block;text-decoration:none;cursor:pointer;}
+a.desk-go:hover .desk-bar,a.desk-go:hover .desk-part{
   outline:1px solid var(--ink-soft);outline-offset:1px;}
 .modal-day .facts{display:flex;align-items:flex-start;gap:14px;border:1px solid var(--line);
   border-radius:10px;background:#F8FAFC;padding:11px 13px 3px;margin-bottom:14px;}
@@ -9954,32 +9961,49 @@ function buildExcelBackup(){
   }
   function deskBarCell(share, startsBlock, part, emp, dateStr){
     var cls = 'desk-cell' + (startsBlock ? ' emp-block-start' : '');
-    /* Who and when, which is all bindCellClicks wants: the strip then opens
-       the same day window the six cells above it open. A bar is the one
-       thing on this screen that said something nobody could click on. */
-    var at = (emp && dateStr) ? ' data-emp="' + String(emp).split('"').join('&quot;')
-           + '" data-date="' + dateStr + '"' : '';
+    /* The strip opens DeskTime on that person, that day - the hours, the
+       productivity bar and what the time went to. This record can say how
+       far apart its reading and DeskTime’s are; only DeskTime can say what
+       the time was spent on, which is the next question every time.
+
+       The six cells above the strip still open the day window, and that
+       window still carries the reading in words. Clicking the bar is now
+       the other question - not "what did we record" but "what did they
+       do" - so it goes somewhere else. */
+    var go = (emp && dateStr) ? dtDayHref(dateStr, emp) : '';
+    function wrap(inner, said){
+      if(!go) return inner;
+      return '<a class="desk-go" target="_blank" rel="noopener noreferrer" href="'
+        + shotEsc(go) + '" title="' + shotEsc(said) + '">' + inner + '</a>';
+    }
+    var opens = deskTimeIds[emp]
+      ? ('Opens DeskTime on this day — the hours, the productivity bar and '
+         + 'what the time went to')
+      : ('Opens DeskTime’s list for this day. No DeskTime number is stored '
+         + 'here for this person yet, so it lands on everybody');
     if(!share){
       /* A part of a night. No share is drawn from it - three quarters of a
          night's work against a whole night's is not a finding - but the line
          says what the reading is, so the gap is explained where it appears
          rather than looking like a day nobody was watched on. */
       if(part && part.mins > 0 && part.said){
-        return '<td class="' + cls + '" colspan="6"' + at + ' title="At the computer '
-          + fmtMin(part.mins) + ' under this date \u2014 ' + part.said
-          + '. No share of a day is made of a part of a night.">'
-          + '<span class="desk-part"></span></td>';
+        var pSaid = 'At the computer ' + fmtMin(part.mins) + ' under this date \u2014 '
+          + part.said + '. No share of a day is made of a part of a night.';
+        return '<td class="' + cls + '" colspan="6" title="' + pSaid + '">'
+          + wrap('<span class="desk-part"></span>', pSaid + ' \u00b7 ' + opens)
+          + '</td>';
       }
-      return '<td class="' + cls + '" colspan="6"' + at + '></td>';
+      return '<td class="' + cls + '" colspan="6"></td>';
     }
     var fill = Math.min(100, share.pct);
     var said = 'At the computer ' + fmtMin(share.desk) + ' of ' + fmtMin(share.owed)
              + ' of work \u00b7 ' + share.pct + '%'
              + (share.pct > 100 ? ' \u2014 longer than the day asks for' : '')
              + (share.said ? ' \u00b7 ' + share.said : '');
-    return '<td class="' + cls + '" colspan="6"' + at + ' title="' + said + '">'
-      + '<span class="desk-bar ' + deskBand(share.pct) + (share.spans ? ' span' : '') + '">'
-      + '<i style="width:' + fill.toFixed(1) + '%;"></i></span></td>';
+    return '<td class="' + cls + '" colspan="6" title="' + said + '">'
+      + wrap('<span class="desk-bar ' + deskBand(share.pct) + (share.spans ? ' span' : '') + '">'
+           + '<i style="width:' + fill.toFixed(1) + '%;"></i></span>', said + ' \u00b7 ' + opens)
+      + '</td>';
   }
   /* What a week came to at the computer, against what the record credits for
      the same days.
@@ -17034,11 +17058,18 @@ function buildExcelBackup(){
      With the person's DeskTime number it opens on them; without one it opens on
      the day's list of everybody, which is a press away from the same place and
      is never a broken link. */
-  function dtDayLink(day, name){
+  /* The address on its own, because two things now point at it: the button
+     on the DeskTime page and the bar under every day of the grid. Two
+     copies would drift the first time DeskTime changed a path. */
+  function dtDayHref(day, name){
     var id = deskTimeIds[name];
-    var href = id
+    return id
       ? ('https://desktime.com/app/employee/' + encodeURIComponent(id) + '/' + day)
       : ('https://desktime.com/app/team-members/' + day);
+  }
+  function dtDayLink(day, name){
+    var id = deskTimeIds[name];
+    var href = dtDayHref(day, name);
     return '<a class="dt-shot" target="_blank" rel="noopener noreferrer" href="'
       + shotEsc(href) + '" title="'
       + (id ? ('Opens ' + shotEsc(dispName(name)) + '’s DeskTime day for '

@@ -87,12 +87,15 @@ function world(over) {
     getSatPolicy: () => ({ mode: 'WORK', hours: 4 }),
     hdQty: k => (k === 'SHORT' ? 0.25 : (k === 'THREEQ' ? 0.75 : 0.5)),
     mondayOf: d => (d >= '2026-12-07' ? '2026-12-07' : '2026-11-30'),
+    deskTimeIds: {}, encodeURIComponent,
+    shotEsc: t => String(t == null ? '' : t).replace(/&/g,'&amp;').replace(/</g,'&lt;')
+      .replace(/>/g,'&gt;').replace(/"/g,'&quot;'),
     Date, Math, JSON, String, Number, isNaN, parseInt, console
   }, over || {});
   vm.createContext(ctx);
   ['pad2', 'toMin', 'fmtMin', 'parseShift', 'approvedMinutes', 'deskDayAdd',
    'deskRow', 'deskStartsAtMidnight', 'deskRunsToMidnight', 'deskSeen',
-   'deskSeenMinutes', 'deskOwedMinutes', 'deskShare', 'deskBand', 'deskBarCell',
+   'deskSeenMinutes', 'deskOwedMinutes', 'deskShare', 'deskBand', 'dtDayHref', 'deskBarCell',
    'weekDeskShare'].forEach(n => {
      try { vm.runInContext(grab(APP, n), ctx); } catch (e) { /* reported by the checks */ }
    });
