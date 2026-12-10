@@ -881,7 +881,7 @@ function grab(src, name) {
   /* The figure is about somebody's own working time; it should not be a thing
      the office can see about them and they cannot see about themselves. */
   check('and an employee is served their own rows of it',
-    /'dailyTasks', 'deskTime'\];  \/\/ "Name\|date"/.test(SRV));
+    /'dailyTasks', 'deskTime', 'deskWork'\];  \/\/ "Name\|date"/.test(SRV));
   check('reading only - the pull is the only thing that writes it',
     !/EMPLOYEE_WRITABLE = \[[^\]]*deskTime/.test(SRV));
 }
@@ -1005,6 +1005,108 @@ function grab(src, name) {
       && /saturdays: sat/.test(SRV));
     check('and the count comes back with the rest of the reckoning',
       /out\.reduce\(\(n, r\) => n \+ \(r\.saturdays \|\| 0\), 0\)/.test(SRV));
+
+
+    /* ---- what the day was spent on ----
+       The Work Log page is headed "what everybody wrote they did, in their
+       own words", and on the day this was asked for all ten people had
+       written nothing, so the page said nothing ten times. The summary pull
+       could not help: it knows when somebody arrived and how long the
+       computer was in use, and nothing whatever about what was on it. That
+       is a second endpoint, one person and one day at a time. */
+    check('the detail is a second call, to the one-employee endpoint',
+      /const DESKTIME_ONE = 'https:\/\/desktime\.com\/api\/v2\/json\/employee'/.test(SRV)
+      && /DESKTIME_ONE \+ '\?id=' \+ encodeURIComponent\(ids\[name\]\)/.test(SRV));
+    check('and the key goes in the header there too, never on the query string',
+      (() => {
+        const f = grab(SRV, 'pullDeskWork');
+        return /'X-API-Key': key/.test(f) && !/apiKey=/.test(f);
+      })());
+    check('it asks only for people whose id is known',
+      (() => {
+        const f = grab(SRV, 'pullDeskWork');
+        return /Object\.keys\(ids \|\| \{\}\)\.filter\(k => ids\[k\]\)/.test(f)
+          && /if \(!who\.length\) return/.test(f);
+      })());
+
+    /* The id was being thrown away. DeskTime nests the roll under it -
+       { employees: { "<company>": { "<id>": {…} } } } - and the old flatten
+       kept the record and dropped the key, so the numbers had to be typed in
+       by hand and only two of ten ever were. */
+    check('the id each person was found under is kept',
+      /if \(looksLikePerson\(v\)\) return \[\{ id: String\(v\.id \|\| v\.userId \|\| v\.employeeId \|\| key \|\| ''\), rec: v \}\]/.test(SRV));
+    check('a record that carries its own id is believed over the key',
+      /String\(v\.id \|\| v\.userId \|\| v\.employeeId \|\| key/.test(SRV));
+    check('and an id already stored is never written over',
+      /if \(!who \|\| !p\.id \|\| ids\[who\]\) return;/.test(SRV));
+    check('the ids are only saved when something was actually learned',
+      /if \(idsNew\) \{/.test(SRV));
+
+    /* Projects and apps come back as a list, or as an object keyed by id,
+       and the field holding the figure has had several names. */
+    check('rows are read whether they arrive as a list or as an object',
+      (() => {
+        const f = grab(SRV, 'dtRows');
+        return /Array\.isArray\(v\) \? v/.test(f)
+          && /Object\.keys\(v\)\.map\(k => v\[k\]\)/.test(f);
+      })());
+    check('longest first, and only the first handful',
+      /\.sort\(\(a, b\) => b\.m - a\.m\)\.slice\(0, 6\)/.test(SRV));
+    check('a row with no name or no time is dropped, not guessed at',
+      /return \(name && mins > 0\) \? \{ n: name\.slice\(0, 60\), m: mins \} : null;/.test(SRV));
+    check('the seconds are read the same way the summary reads them',
+      (() => {
+        const f = grab(SRV, 'dtRows');
+        return /dtMinutes\(/.test(f);
+      })());
+
+    /* A detail that cannot be had is not a reason to lose a summary that
+       can: the second pass is wrapped, and the first returns either way. */
+    check('a failed detail pass does not take the summary down with it',
+      /try \{ work = await pullDeskWork\(orgId, day, ids, key\); \}/.test(SRV)
+      && /catch \(e\) \{ work = \{ ok: false, error: \(e && e\.message\) \|\| 'threw' \}; \}/.test(SRV));
+    check('and one person DeskTime will not answer for does not stop the rest',
+      (() => {
+        const f = grab(SRV, 'pullDeskWork');
+        return /catch \(e\) \{ failed\+\+; continue; \}/.test(f);
+      })());
+    check('the day is only written where there was something to write',
+      /if \(!projects\.length && !apps\.length\) \{ empty\+\+; continue; \}/.test(SRV));
+
+    /* On the page. The heading promises the person's own words, so what the
+       computer saw is labelled as that and sits underneath - it fills a card
+       that would otherwise say nothing, and yields to anyone who wrote. */
+    check('the page reads it, and the person is served their own rows',
+      /loadDeskWork/.test(APP)
+      && /storage\.get\('deskWork', true\)/.test(APP));
+    check('projects lead where they are tagged, applications where they are not',
+      (() => {
+        const f = grab(APP, 'deskWorkOf');
+        return /rows: p\.length \? p : a, kind: p\.length \? 'project' : 'app'/.test(f);
+      })());
+    check('and the page says so when it is only applications',
+      /no projects tagged/.test(APP));
+    check('what the computer saw is labelled, never passed off as writing',
+      /class="wlog-dt-h">DeskTime saw/.test(APP));
+    check('it is drawn after the written lines, not in place of them',
+      (() => {
+        const f = grab(APP, 'renderWorkLogPage');
+        const written = f.indexOf("items.length ? ('<ul>'");
+        const saw = f.indexOf('+ sawHtml');
+        return written > -1 && saw > written;
+      })());
+    check('a card the computer accounted for is not a quiet one',
+      /\(\(items\.length \|\| saw\) \? '' : ' quiet'\)/.test(APP));
+    check('and the tally counts the days it accounted for',
+      /DeskTime accounted for ' \+ seen/.test(APP));
+
+    /* It is pulled a person and a day at a time, so a restore that had to
+       fetch it again would be a sweep of the whole roll across every day the
+       backup covers - if DeskTime still holds those days at all. */
+    check('it is carried in the backup with the readings it belongs to',
+      /'deskTime','deskTimeNames','deskTimeIds','deskWork',/.test(APP));
+    check('and nobody but the pull writes it',
+      !/EMPLOYEE_WRITABLE = \[[^\]]*deskWork/.test(SRV));
 
     done();
   })();

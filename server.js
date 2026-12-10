@@ -196,7 +196,7 @@ function mayWriteSharedKey(role, key) {
    readable only, like the rest: nobody but the pull writes it. */
 const EMP_KEYED_BY_DAY = ['overrides', 'halfDays', 'dayShifts', 'mispunchFlags', 'manualRecords',
                           'lateExcuses', 'earlyExcuses', 'manualLeave', 'leaveDeductions',
-                          'dailyTasks', 'deskTime'];  // "Name|date"
+                          'dailyTasks', 'deskTime', 'deskWork'];  // "Name|date"
 const EMP_KEYED_BY_NAME = ['joinDates', 'satPolicy', 'shiftAssignments', 'empNames',
                           'selfMark', 'offAttendance'];                      // "Name"
 const EMP_READABLE = ['officialLeaves', 'earlyThresholdMin', 'lateThresholdMin',
@@ -6050,21 +6050,38 @@ async function pullDeskTime(orgId, day) {
   const looksLikePerson = v => !!v && typeof v === 'object' && !Array.isArray(v)
     && (v.name !== undefined || v.employeeName !== undefined || v.fullName !== undefined
         || v.arrivedTime !== undefined || v.arrived !== undefined);
-  const flatten = (v, depth) => {
+  /* The id each person was found under, carried down with them. DeskTime
+     nests the roll as { employees: { "<company>": { "<id>": {…} } } }, so
+     the key IS the id - and the id is what the second call needs. It was
+     being thrown away here and typed back in by hand for two people out of
+     ten, which is why eight of them had no link to their own day. A record
+     that carries its own id is believed over the key it sat under. */
+  const flatten = (v, depth, key) => {
     if (!v || typeof v !== 'object') return [];
-    if (looksLikePerson(v)) return [v];
+    if (looksLikePerson(v)) return [{ id: String(v.id || v.userId || v.employeeId || key || ''), rec: v }];
     if (depth > 3) return [];
-    const kids = Array.isArray(v) ? v : Object.keys(v).map(k => v[k]);
-    return kids.reduce((out, k) => out.concat(flatten(k, depth + 1)), []);
+    if (Array.isArray(v)) return v.reduce((out, k) => out.concat(flatten(k, depth + 1, key)), []);
+    return Object.keys(v).reduce((out, k) => out.concat(flatten(v[k], depth + 1, k)), []);
   };
-  const list = flatten(body.employees, 0);
+  const found = flatten(body.employees, 0, '');
+  const list = found.map(p => p.rec);
   /* What a record actually carried, reported back with the result. The field
      names are DeskTime's; this is how they get checked in one look rather than
      by guesswork. */
   const fields = list[0] && typeof list[0] === 'object' ? Object.keys(list[0]).slice(0, 25) : [];
-  const kv = await sharedKeys(orgId, ['deskTime', 'deskTimeNames']);
+  const kv = await sharedKeys(orgId, ['deskTime', 'deskTimeNames', 'deskTimeIds']);
   const store = parseJson(kv.deskTime) || {};
   const names = parseJson(kv.deskTimeNames) || {};
+  /* Merged, never replaced: an id the office typed in stands, and only the
+     gaps are filled. */
+  const ids = parseJson(kv.deskTimeIds) || {};
+  let idsNew = 0;
+  found.forEach(p => {
+    const who = dtNameOf(names, p.rec.name || p.rec.employeeName || p.rec.fullName || '');
+    if (!who || !p.id || ids[who]) return;
+    ids[who] = p.id;
+    idsNew++;
+  });
   let wrote = 0;
   list.forEach(e => {
     if (!e || typeof e !== 'object') return;
@@ -6096,8 +6113,87 @@ async function pullDeskTime(orgId, day) {
        DO UPDATE SET value = EXCLUDED.value, updated_at = now(), version = kv.version + 1`,
       [orgId, JSON.stringify(store)]);
   }
+  if (idsNew) {
+    await pool.query(
+      `INSERT INTO kv (org_id, user_id, key, value, updated_by) VALUES ($1, NULL, 'deskTimeIds', $2, NULL)
+       ON CONFLICT (org_id, key) WHERE user_id IS NULL
+       DO UPDATE SET value = EXCLUDED.value, updated_at = now(), version = kv.version + 1`,
+      [orgId, JSON.stringify(ids)]);
+  }
   const sat = wrote ? await markSaturdayFromDeskTime(orgId, day, store) : 0;
-  return { ok: true, day, wrote, saturdays: sat, seen: list.length, fields };
+  /* The second pass, for what the day was spent on. It is wrapped because a
+     detail that cannot be had is not a reason to lose a summary that can. */
+  let work = null;
+  try { work = await pullDeskWork(orgId, day, ids, key); }
+  catch (e) { work = { ok: false, error: (e && e.message) || 'threw' }; }
+  return { ok: true, day, wrote, saturdays: sat, seen: list.length, fields,
+           ids: Object.keys(ids).length, idsNew, work };
+}
+/* What the day was spent on, which is a different question from how long it
+   was. The summary call answers when somebody arrived, when they left and
+   how much of the between the computer was in use; it does not say what was
+   being done, and the Work Log page is a page about exactly that. Ten people
+   wrote nothing in it on the day this was asked for, and the page said so
+   ten times.
+
+   The detail lives behind a second endpoint, one person and one day at a
+   time, which is why this is a pass of its own rather than more fields on
+   the first. Ten people and two days is twenty calls a night, which is
+   nothing; it is still kept to the people whose id is known, so a roll that
+   grows does not turn into a sweep of the whole company. */
+const DESKTIME_ONE = 'https://desktime.com/api/v2/json/employee';
+/* Projects and apps come back as a list, or as an object keyed by id, or not
+   at all, and the field holding the figure has had several names. All of it
+   is read the same way, and anything that cannot be read is dropped rather
+   than guessed at. */
+function dtRows(v) {
+  if (!v) return [];
+  const list = Array.isArray(v) ? v
+    : (typeof v === 'object' ? Object.keys(v).map(k => v[k]) : []);
+  return list.map(r => {
+    if (!r || typeof r !== 'object') return null;
+    const name = String(r.name || r.title || r.project || r.projectName
+                        || r.app || r.application || r.appName || '').trim();
+    const mins = dtMinutes(r.time !== undefined ? r.time
+                           : r.duration !== undefined ? r.duration
+                           : r.timeSpent !== undefined ? r.timeSpent
+                           : r.seconds);
+    return (name && mins > 0) ? { n: name.slice(0, 60), m: mins } : null;
+  }).filter(Boolean).sort((a, b) => b.m - a.m).slice(0, 6);
+}
+async function pullDeskWork(orgId, day, ids, key) {
+  if (!key) return { ok: false, error: 'no_key' };
+  const who = Object.keys(ids || {}).filter(k => ids[k]);
+  if (!who.length) return { ok: true, wrote: 0, asked: 0, note: 'no ids yet' };
+  const kv = await sharedKeys(orgId, ['deskWork']);
+  const store = parseJson(kv.deskWork) || {};
+  let wrote = 0, failed = 0, empty = 0, fields = [];
+  for (const name of who) {
+    let body = null;
+    try {
+      const r = await fetch(DESKTIME_ONE + '?id=' + encodeURIComponent(ids[name])
+                            + '&date=' + encodeURIComponent(day),
+                            { headers: { Accept: 'application/json', 'X-API-Key': key } });
+      body = JSON.parse(await r.text());
+    } catch (e) { failed++; continue; }
+    if (!body || typeof body !== 'object' || body.error) { failed++; continue; }
+    /* Reported back so the field names can be checked in one look, the same
+       way the summary's are. */
+    if (!fields.length) fields = Object.keys(body).slice(0, 25);
+    const projects = dtRows(body.projects || body.project);
+    const apps = dtRows(body.apps || body.applications || body.app);
+    if (!projects.length && !apps.length) { empty++; continue; }
+    store[name + '|' + day] = { p: projects, a: apps };
+    wrote++;
+  }
+  if (wrote) {
+    await pool.query(
+      `INSERT INTO kv (org_id, user_id, key, value, updated_by) VALUES ($1, NULL, 'deskWork', $2, NULL)
+       ON CONFLICT (org_id, key) WHERE user_id IS NULL
+       DO UPDATE SET value = EXCLUDED.value, updated_at = now(), version = kv.version + 1`,
+      [orgId, JSON.stringify(store)]);
+  }
+  return { ok: true, wrote, failed, empty, asked: who.length, fields };
 }
 /* A Saturday worked from home, written from what the computer saw.
 

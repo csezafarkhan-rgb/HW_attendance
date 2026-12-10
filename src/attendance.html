@@ -3125,6 +3125,16 @@ table.dash-table tr:hover td{background:#F7F9FC;}
 .wlog-wrap{ padding:6px 18px 28px; }
 .wlog-bar{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:0 0 12px; }
 .wlog-bar b{ font-size:13px; }
+/* What the computer saw, set apart from what the person wrote: lighter, ruled
+   off above, and with the figure held to the right so the names read down the
+   left as one column. */
+.wlog-dt{ margin-top:10px; padding-top:8px; border-top:1px dashed var(--line); }
+.wlog-dt-h{ display:block; font-size:11px; letter-spacing:.04em; text-transform:uppercase;
+  color:var(--ink-soft); margin-bottom:5px; }
+.wlog-dt ul{ margin:0; padding:0; list-style:none; }
+.wlog-dt li{ display:flex; justify-content:space-between; gap:10px; align-items:baseline;
+  font-size:12.5px; color:var(--ink-soft); padding:1px 0; }
+.wlog-dt li b{ font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .wlog-sum{ margin-right:auto; font-size:11.5px; color:var(--ink-soft); }
 .wlog-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:12px; }
 .wlog-card{ border:1px solid var(--line); border-radius:12px; background:var(--panel); padding:10px 12px; }
@@ -4930,7 +4940,7 @@ body.is-view-only table.att td.att-cell{ cursor:default !important; }
          opened - so an office that shortened the window had a page offering
          days the server would refuse, which is the very fault this list
          exists to stop somebody hitting. */
-      loadRequestWindow, loadDeskTime, loadDeskTimeNames, loadDeskTimeIds,
+      loadRequestWindow, loadDeskTime, loadDeskTimeNames, loadDeskTimeIds, loadDeskWork,
       loadViewRole, loadAuthAccounts, loadCompanyInfo, loadLeaveRequests, loadOfficialLeaves,
       loadLeaveDeductions, loadLockedMonths, loadDailyTasks];
     /* Who is signed in and what the accounts are is not a setting that
@@ -5622,7 +5632,7 @@ function attachDismiss(el){
   var BACKUP_KEYS = ['customDataset','manualRecords','overrides','mispunchFlags','lateExcuses',
     'leaveDeductions','leaveRequests','officialLeaves','shiftAssignments','visibleEmployees','earlyExcuses','dayShifts','customShifts','halfDays','manualLeave','satPolicy','dailyTasks',
     'employeeOrder','companyInfo','authAccounts','lateThresholdMin','weeklyLeverageMin',
-    'lunchBreakMin','break1Min','break2Min','mailSettings','selfMark','offAttendance','leavePolicy','approvalRoute','approverIntro','approverCc','deskTime','deskTimeNames','deskTimeIds',
+    'lunchBreakMin','break1Min','break2Min','mailSettings','selfMark','offAttendance','leavePolicy','approvalRoute','approverIntro','approverCc','deskTime','deskTimeNames','deskTimeIds','deskWork',
     'leaveRecord',
     'showWeekStatus','hideSunday','deskBar','viewRole','earlyThresholdMin','salaries','joinDates','empNames','payRules','signatures',
     'lockedMonths'];
@@ -10431,6 +10441,27 @@ function buildExcelBackup(){
   }
   function saveDeskTimeIds(){
     return storage.set('deskTimeIds', JSON.stringify(deskTimeIds), true);
+  }
+  /* What DeskTime saw the day spent on - projects where they are tagged,
+     applications where they are not. Written only by the nightly pull, read
+     here, and shown on the Work Log page beside what the person wrote. */
+  var deskWork = {};
+  function loadDeskWork(){
+    return storage.get('deskWork', true).then(function(res){
+      if(res && res.value){ try{ deskWork = JSON.parse(res.value) || {}; }catch(e){ deskWork = {}; } }
+    }).catch(function(){ deskWork = {}; });
+  }
+  /* The rows for one person on one day, longest first, or null. */
+  function deskWorkOf(name, day){
+    var v = deskWork[name + '|' + day];
+    if(!v) return null;
+    var p = (v.p && v.p.length) ? v.p : [];
+    var a = (v.a && v.a.length) ? v.a : [];
+    if(!p.length && !a.length) return null;
+    /* Projects are what somebody chose to call their work, applications are
+       what the computer noticed. Where both exist the first is the better
+       answer and the second is noise under it. */
+    return { rows: p.length ? p : a, kind: p.length ? 'project' : 'app' };
   }
   var deskTimeNames = {};
   function loadDeskTimeNames(){
@@ -18075,13 +18106,27 @@ function buildExcelBackup(){
     if(!wrap) return;
     var day = WLOG_DAY || todayISO_full;
     var emps = visibleEmployees();
-    var wrote = 0, lines = 0;
+    var wrote = 0, lines = 0, seen = 0;
     var body = emps.map(function(e){
       var items = getTasks(e.name, day);
       if(items.length){ wrote++; lines += items.length; }
       var away = getOverride(e.name, day);
       var onLeave = away && away.cat === 'LEAVE';
-      return '<div class="wlog-card' + (items.length ? '' : ' quiet') + '">'
+      /* What the computer saw, under what the person wrote and never in
+         place of it. The page is headed “their own words” and this is not
+         words at all - it is a machine's account of the same day - so it is
+         labelled as what it is and sits below, where it fills a card that
+         would otherwise say nothing and still yields to anyone who wrote. */
+      var saw = deskWorkOf(e.name, day);
+      if(saw) seen++;
+      var sawHtml = saw ? ('<div class="wlog-dt">'
+        + '<span class="wlog-dt-h">DeskTime saw'
+        +   (saw.kind === 'app' ? ' · no projects tagged' : '') + '</span>'
+        + '<ul>' + saw.rows.map(function(r){
+            return '<li>' + shotEsc(r.n) + '<b>' + shotEsc(fmtMin(r.m)) + '</b></li>';
+          }).join('') + '</ul>'
+        + '</div>') : '';
+      return '<div class="wlog-card' + ((items.length || saw) ? '' : ' quiet') + '">'
         + '<div class="wlog-n">' + shotEsc(dispName(e.name))
         +   (items.length
               ? ('<i>' + items.length + (items.length === 1 ? ' line' : ' lines') + '</i>')
@@ -18098,6 +18143,7 @@ function buildExcelBackup(){
               return (lvl ? (open + '<li>' + txt + '</li>' + shut)
                           : ('<li>' + txt + '</li>'));
             }).join('') + '</ul>') : '')
+        + sawHtml
         + '</div>';
     }).join('');
 
@@ -18108,7 +18154,8 @@ function buildExcelBackup(){
       +   '<button type="button" class="month-btn" data-wlog="1"'
       +     (day >= todayISO_full ? ' disabled' : '') + '>Day after \u203a</button>'
       +   '<span class="wlog-sum">' + wrote + ' of ' + emps.length + ' wrote something'
-      +     (lines ? (' \u00b7 ' + lines + (lines === 1 ? ' line' : ' lines') + ' in all') : '') + '</span>'
+      +     (lines ? (' \u00b7 ' + lines + (lines === 1 ? ' line' : ' lines') + ' in all') : '')
+      +     (seen ? (' \u00b7 DeskTime accounted for ' + seen) : '') + '</span>'
       +   '<button type="button" class="month-btn" id="wlogMail" title="Send the day\u2019s work as one message">\u2197 Email this day</button>'
       + '</div>'
       + (emps.length ? ('<div class="wlog-grid">' + body + '</div>')
