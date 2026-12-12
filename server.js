@@ -1343,6 +1343,23 @@ app.get('/api/users', requireRole('admin', 'admin_view'), async (req, res) => {
    already carries to everybody it goes to. Anybody signed in may ask: an
    employee printing their own granted leave needs it as much as the office
    does, and /api/users is the office's alone. */
+/* The same lookup the page makes, for the messages. It is read here rather
+   than carried on the request, because a request stores the sign-in that
+   decided it and nothing else - and a name that changes should change on
+   the next message, not stay as it was when the day was granted. */
+async function accountNameMap(orgId) {
+  try {
+    const { rows } = await pool.query(
+      'SELECT email, name FROM users WHERE org_id = $1 AND is_active = TRUE', [orgId]);
+    const names = {};
+    rows.forEach(u => {
+      const e = String(u.email || '').trim().toLowerCase();
+      const nm = String(u.name || '').trim();
+      if (e && nm) names[e] = nm;
+    });
+    return names;
+  } catch (e) { return {}; }
+}
 app.get('/api/account-names', requireAuth, async (req, res) => {
   const { rows } = await pool.query(
     'SELECT email, name FROM users WHERE org_id = $1 AND is_active = TRUE', [req.session.orgId]);
@@ -4262,6 +4279,7 @@ async function notifyDecision(orgId, req) {
     const mail = mailer.decisionEmail({
       mark: await markUrlFor(orgId),
       orgName: orgNameOf(kv.companyInfo), req, decision: req.status, siteUrl: mailer.baseUrl(),
+      names: await accountNameMap(orgId),
       footer: req.leaveType === 'PUNCH' ? settings.punch.footer : settings.leave.footer
     });
     /* The person who asked is on the CC line, where they were on the request

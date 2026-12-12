@@ -694,14 +694,42 @@ function punchTimes(req) {
     +   cell('In', a) + cell('Out', b)
     + '</tr></table></div>';
 }
-function requestCard(req, links, heading) {
+/* Who decided it, said the way a person is said: "Nitish Kumar
+   (nitish@homeweavers.net)" where the name is known, and the address alone
+   where it is not.
+
+   What is stored against a decision is the sign-in, which here is an email
+   address, and the messages printed it raw. So the dashboard named the
+   approver - it has had this lookup for a while and uses it on screen - and
+   the message that actually reached the person who asked said only
+   nitish@homeweavers.net, which is the one place a name was wanted and the
+   one place it was missing.
+
+   The address stays beside the name rather than being replaced by it: two
+   people can share a first name and nobody shares a sign-in. Returns
+   escaped HTML - callers must not escape it again. */
+function whoLabel(who, names) {
+  const raw = String(who == null ? '' : who).trim();
+  if (!raw) return '';
+  const map = names || {};
+  const key = raw.toLowerCase();
+  if (map[key]) return esc(map[key]) + ' (' + esc(raw) + ')';
+  /* An older record kept the username rather than the address, and a
+     username is the part before the @. */
+  if (key.indexOf('@') === -1) {
+    const hit = Object.keys(map).find(addr => addr.split('@')[0] === key);
+    if (hit) return esc(map[hit]) + ' (' + esc(hit) + ')';
+  }
+  return esc(raw);
+}
+function requestCard(req, links, heading, names) {
   /* Leave can be granted in two stages: one person looks at every request first
      and says whether it should go forward, and a super admin then grants it.
      Whoever is being asked for the second word is told who gave the first. */
   const recommended = (req.recommendedBy)
     ? ('<div style="margin:0 0 9px;padding:7px 10px;border-radius:7px;background:#EAF6EE;'
        + 'color:#137A3B;font-size:12.5px;font-weight:600;">&#10003; Approved by '
-       + esc(req.recommendedBy)
+       + whoLabel(req.recommendedBy, names)
        + (req.recommendedAt ? (' &middot; ' + esc(fmtDay(String(req.recommendedAt).slice(0, 10)))) : '')
        + (req.recommendNote
            ? ('<div style="font-weight:500;margin-top:3px;">&ldquo;'
@@ -1351,13 +1379,13 @@ function leaveEmail(o) {
   }
   if (pending.length) {
     body.push('<h3 style="font-size:14px;margin:0 0 10px;">Waiting for a decision</h3>');
-    pending.forEach(function (p) { body.push(requestCard(p.req, p.links, p.heading)); });
+    pending.forEach(function (p) { body.push(requestCard(p.req, p.links, p.heading, o.names)); });
   }
   if (unreq.length) {
     body.push('<h3 style="font-size:14px;margin:' + (pending.length ? '22px' : '0') + ' 0 4px;">Taken without a request</h3>'
       + '<div style="font-size:12.5px;color:' + SOFT + ';margin-bottom:10px;">'
       + 'Marked on the record but never approved. Rejecting removes the day.</div>');
-    unreq.forEach(function (p) { body.push(requestCard(p.req, p.links, p.heading)); });
+    unreq.forEach(function (p) { body.push(requestCard(p.req, p.links, p.heading, o.names)); });
   }
   const footer = fillText(o.footer || words.footer, say);
   if (footer) {
@@ -1548,7 +1576,8 @@ function decisionEmail(o) {
   body.push('<div style="border:1px solid ' + LINE + ';border-left:3px solid ' + (yes ? '#137A3B' : '#B3261E')
     + ';border-radius:10px;padding:12px 14px;margin:0 0 10px;">'
     + '<div style="font-size:11.5px;color:' + SOFT + ';margin-bottom:4px;">'
-    +   (yes ? 'Approved' : 'Not approved') + (r.approvedBy ? (' by ' + esc(r.approvedBy)) : '') + '</div>'
+    +   (yes ? 'Approved' : 'Not approved')
+    +   (r.approvedBy ? (' by ' + whoLabel(r.approvedBy, o.names)) : '') + '</div>'
     + '<div style="font-weight:700;">' + esc(kindName(r.leaveType)) + (r.half ? (' \u00b7 ' + esc(r.half)) : '') + '</div>'
     + '<div style="color:' + SOFT + ';font-size:13px;margin-top:2px;">' + esc(dateRange(r.dateFrom, r.dateTo)) + '</div>'
     /* And the times, so the answer says what went onto the record rather than
@@ -1782,7 +1811,7 @@ function requestEmail(o) {
       o.heading || 'A request is waiting for a decision', [
       intro ? ('<div style="margin:0 0 14px;font-size:13.5px;line-height:1.55;">'
                  + lines(intro) + '</div>') : '',
-      requestCard(r, o.links, 'Raised ' + (r.createdAt ? fmtDay(String(r.createdAt).slice(0, 10)) : 'just now')),
+      requestCard(r, o.links, 'Raised ' + (r.createdAt ? fmtDay(String(r.createdAt).slice(0, 10)) : 'just now'), o.names),
       footer ? ('<div style="margin-top:16px;padding-top:12px;border-top:1px solid ' + LINE + ';'
                   + 'font-size:12px;color:' + SOFT + ';">' + lines(footer) + '</div>') : '',
       o.siteUrl ? ('<div style="margin-top:8px;">' + button(o.siteUrl, 'Open the dashboard', 'plain') + '</div>') : ''
