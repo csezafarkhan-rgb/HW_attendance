@@ -304,9 +304,9 @@ check('the bar has its cell to itself',
 {
   const held = M.deskDayBlock({ dateLabel: 'x', rows: [
     { name: 'Munish Dhamija', shift: '9:30 AM - 6:30 PM', why: 'Saturday off',
-      owed: 0, desk: 0, pct: 0 },
+      off: 'Saturday off', owed: 0, desk: 0, pct: 0 },
     { name: 'karan Ahuja', shift: '9:30 AM - 6:30 PM', why: 'Saturday off',
-      owed: 0, desk: 135, pct: 0 }] });
+      off: 'Saturday off', owed: 0, desk: 135, pct: 0 }] });
   check('a Saturday off is shown rather than left out',
     /Munish Dhamija/.test(held) && /Saturday off/.test(held), null);
   /* Somebody who put in two and a quarter hours on their own Saturday did
@@ -317,6 +317,19 @@ check('the bar has its cell to itself',
     held.indexOf('at the computer') === held.lastIndexOf('at the computer'), null);
   check('and neither draws a bar',
     held.indexOf('#C3CEDE') === -1, null);
+  /* The red is kept for a day that went wrong. A day nobody was asked to
+     work has nothing missing from it, so saying "nothing recorded" in that
+     red is an accusation against somebody who was never due in. */
+  check('a day off is not accused of recording nothing',
+    !/nothing recorded/.test(held) && !/#C0392B/.test(held), null);
+  /* While somebody who was due in and left no mark still is. */
+  check('but a day that was owed and went unmarked still is',
+    (() => {
+      const due = M.deskDayBlock({ dateLabel: 'x', rows: [
+        { name: 'Munish Dhamija', shift: '9:30 AM - 6:30 PM', owed: 465,
+          desk: 0, pct: 0, why: '' }] });
+      return /nothing recorded/.test(due) && /#C0392B/.test(due);
+    })(), null);
 }
 
 /* A rule between today's figures and the day before them. */

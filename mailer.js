@@ -894,10 +894,17 @@ function deskDayBlock(o) {
   const td1 = 'padding:3px 0;';
   const line = function (r, i) {
     const td = (i === 0) ? td1 : tdN;
+    /* "nothing recorded", in the red kept for a day that went wrong, is an
+       accusation. It is the right one for somebody who was due in and left
+       no mark, and the wrong one entirely for somebody whose Saturday is
+       their own: they were never going to record anything, and the row
+       already says why in plain words further along. A day nobody was asked
+       to work has nothing missing from it. */
+    const nowt = !r.away && !r['in'];
     const times = r.away ? r.away
                 : (r['in'] ? (clock(r['in']) + ' \u2013 ' + (r.out ? clock(r.out) : 'no out'))
-                           : 'nothing recorded');
-    const timeCol = (!r.away && !r['in']) ? '#C0392B' : SOFT;
+                           : (r.off ? '\u2014' : 'nothing recorded'));
+    const timeCol = (nowt && !r.off) ? '#C0392B' : SOFT;
     /* The reading, or the reason there is not one to use. */
     let last, bar;
     if (r.desk > 0 && r.owed > 0) {
