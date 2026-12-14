@@ -10037,9 +10037,21 @@ function buildExcelBackup(){
     var inner = '<span class="desk-bar ' + deskBand(share.pct)
       + (share.spans ? ' span' : '') + '">'
       + '<i style="width:' + fill.toFixed(1) + '%;"></i></span>';
-    return '<td class="' + cls + '" colspan="6" title="' + said + '">'
+    /* The bar measures the day against the shift, which is what IN and OUT
+       say; the four columns after them are durations and a count of trips,
+       and the bar has nothing to do with any of them. Run across all six it
+       ended under TRIPS OUT, where the cell above holds only a dash - so the
+       last stretch of it, framed by that dash and the column rule, read as a
+       small stray bar of its own rather than the end of a long one.
+
+       The four columns it gives up still need covering, or the row comes out
+       narrower than the day row above it and every bar after this one slides
+       along to fill the gap. So they are covered by an empty cell, and not by
+       simply leaving them out. */
+    return '<td class="' + cls + '" colspan="2" title="' + said + '">'
       + wrap(inner, said + ' \u00b7 ' + opens)
-      + '</td>';
+      + '</td>'
+      + '<td class="desk-cell desk-rest" colspan="4"></td>';
   }
   /* What a week came to at the computer, against what the record credits for
      the same days.
