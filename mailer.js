@@ -888,10 +888,26 @@ function deskDayBlock(o) {
     });
   });
 
-  const tdN = 'padding:3px 0;border-top:1px solid ' + LINE + ';';
+  /* DESK_LINE_H is why the bars look like different thicknesses when they
+     are all six pixels tall.
+
+     Left to itself, 11.5px text makes a line box of 13.5-ish, so rows came
+     out 18.5 and 19 pixels tall by turns. valign="middle" then centres a
+     six-pixel bar inside that, and the bar lands on y=157.5 in one row,
+     284.25 in another, 373 in a third. A bar on a whole pixel paints six
+     solid rows of them and looks crisp; the same bar on a half pixel is
+     spread over seven rows with both edges at half strength, which the eye
+     reads as thicker and softer. Identical markup, measurably identical
+     boxes, visibly different bars.
+
+     So the line box is pinned to a whole even number. The row is then
+     14 + 3 + 3 = 20 tall with a 1px rule between, every row begins on a
+     whole pixel, and (14 - 6) / 2 = 4 puts the bar on one too. */
+  const DESK_LINE_H = 'line-height:14px;mso-line-height-rule:exactly;height:14px;';
+  const tdN = 'padding:3px 0;' + DESK_LINE_H + 'border-top:1px solid ' + LINE + ';';
   /* The first row of a card sits directly under the banded heading, which
      already draws the rule. A second one on top of it is a double line. */
-  const td1 = 'padding:3px 0;';
+  const td1 = 'padding:3px 0;' + DESK_LINE_H;
   const line = function (r, i) {
     const td = (i === 0) ? td1 : tdN;
     /* "nothing recorded", in the red kept for a day that went wrong, is an
@@ -977,15 +993,22 @@ function deskDayBlock(o) {
       +   'margin:0 0 6px;overflow:hidden;">'
       + '<table role="presentation" cellpadding="0" cellspacing="0" bgcolor="' + DESK_HEAD
       +   '" style="width:100%;background:' + DESK_HEAD + ';"><tr>'
+      /* line-height:1.5 on 10.5px text is 15.75px, and a box three quarters
+         of a pixel tall pushes every row under it off the pixel grid - which
+         is where the bars stopped looking the same thickness, long before
+         any of them was drawn. Stated in whole pixels, like the rows. */
       +   '<td style="font-size:10.5px;font-weight:700;color:' + DESK_HEAD_INK + ';'
-      +     'white-space:nowrap;line-height:1.5;padding:4px 9px;'
-      +     'border-bottom:1px solid ' + LINE + ';">' + esc(s || 'no shift set') + '</td>'
-      +   '<td align="right" style="font-size:9.5px;color:' + SOFT + ';line-height:1.5;'
+      +     'white-space:nowrap;line-height:16px;mso-line-height-rule:exactly;'
+      +     'padding:4px 9px;border-bottom:1px solid ' + LINE + ';">'
+      +     esc(s || 'no shift set') + '</td>'
+      +   '<td align="right" style="font-size:9.5px;color:' + SOFT + ';line-height:16px;'
+      +     'mso-line-height-rule:exactly;'
       +     'padding:4px 9px;border-bottom:1px solid ' + LINE + ';">'
       +     held.length + (held.length === 1 ? ' person' : ' people') + '</td>'
       + '</tr></table>'
       + '<table role="presentation" cellpadding="0" cellspacing="0" '
-      +   'style="width:100%;table-layout:fixed;border-collapse:collapse;font-size:11.5px;">'
+      +   'style="width:100%;table-layout:fixed;border-collapse:collapse;font-size:11.5px;'
+      +   'line-height:14px;mso-line-height-rule:exactly;">'
       +   DESK_COLS + held.map(line).join('') + '</table>'
       + '</div>';
   }).join('');
@@ -1001,6 +1024,7 @@ function deskDayBlock(o) {
        "Yesterday - Sat, 12 Dec", which is a plain untruth about the date
        printed next to it. */
     + '<div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;'
+    +   'line-height:16px;mso-line-height-rule:exactly;'
     +   'color:' + SOFT + ';margin-bottom:6px;">' + esc(o.dayWord || 'Yesterday')
     +   ' \u00b7 ' + esc(o.dateLabel || '')
     +   ' \u00b7 DeskTime against the day\u2019s work</div>'

@@ -332,6 +332,37 @@ check('the bar has its cell to itself',
     })(), null);
 }
 
+/* Why the bars looked like different thicknesses when every one of them
+   measured six pixels tall.
+
+   A line box that is not a whole number of pixels puts everything below it
+   on a fraction of one. line-height:1.5 on 10.5px text is 15.75px, so the
+   shift band was three quarters of a pixel tall and every row under it was
+   shifted by that much; valign="middle" then centred the bar onto y=157.5
+   in one row and 284.25 in another. A six-pixel bar on a whole pixel paints
+   six solid rows of them; the same bar on a half pixel is spread over seven
+   with both edges at half strength, and reads as thicker and softer.
+
+   Identical markup, measurably identical boxes, visibly different bars - so
+   the markup could not show it and only a measurement could. Measured in a
+   browser after the fix, every bar begins on a whole pixel. What can be
+   checked here is the cause: nothing in the block states a height the
+   browser has to round. */
+check('nothing in the block is a fraction of a pixel tall',
+  (() => {
+    const lh = html.match(/line-height:[^;"]+/g) || [];
+    return lh.length > 0 && lh.every(d => /^line-height:(0|\d+px)$/.test(d));
+  })(),
+  (html.match(/line-height:[^;"]+/g) || []).filter(d => !/^line-height:(0|\d+px)$/.test(d)));
+/* And an even one, because the bar is centred in it: (14 - 6) / 2 is a whole
+   pixel, (15 - 6) / 2 is not. */
+check('and the line the bar is centred in is an even number of them',
+  (() => {
+    const lh = (html.match(/line-height:(\d+)px/g) || [])
+      .map(d => parseInt(d.replace('line-height:', ''), 10));
+    return lh.length > 0 && lh.every(v => v % 2 === 0);
+  })(), html.match(/line-height:(\d+)px/g));
+
 /* A rule between today's figures and the day before them. */
 check('a line divides it from the day above it',
   /border-top:1px solid [^"]*;">[\s\S]{0,200}?letter-spacing/.test(html), null);
