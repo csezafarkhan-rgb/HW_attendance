@@ -828,6 +828,10 @@ function deskBand(pct) {
    read in the same glance. Grouped because a night that begins at six in the
    evening has nothing to say to a day that begins at half past nine, and a
    list that mixes them invites the comparison anyway. */
+/* One width for every bar in the block, and the band behind a shift. */
+const DESK_BAR_W = 120;
+const DESK_HEAD = '#EEF2F8';
+const DESK_HEAD_INK = '#1F3A5F';
 function deskSlotMin(s) {
   const m = /^(\d{1,2}):(\d{2})\s*(AM|PM)?/i.exec(String(s || ''));
   if (!m) return 48 * 60;                             // no shift set: last
@@ -840,8 +844,19 @@ function deskSlotMin(s) {
 function deskDayBlock(o) {
   const rows = (o && o.rows) || [];
   if (!rows.length) return '';
-  /* People in the order they were handed over; the groups themselves down
-     the day, earliest start first. */
+  /* Longest at the computer first, within each group. The list arrived in
+     roster order, which says nothing about the day it is reporting, so the
+     figure that is the whole point of the block had to be read row by row
+     to find who had done what.
+
+     Sorted inside a group and never across them: a day that starts at half
+     past nine and a night that starts at six in the evening are not two
+     entries in one ranking, and the grouping exists to stop exactly that
+     comparison. Ranking them together would undo it.
+
+     A row with no reading cannot be placed against one that has a figure,
+     so it goes last rather than being scored as nothing - it is an absence
+     of a measurement, not a measurement of zero. */
   const order = [], by = {};
   rows.forEach(function (r) {
     const s = String(r.shift || '');
@@ -849,9 +864,21 @@ function deskDayBlock(o) {
     by[s].push(r);
   });
   order.sort(function (a, b) { return deskSlotMin(a) - deskSlotMin(b) || a.localeCompare(b); });
+  const worked = function (r) {
+    return (r && r.desk > 0 && r.owed > 0) ? r.desk : -1;
+  };
+  order.forEach(function (k) {
+    by[k].sort(function (a, b) {
+      return worked(b) - worked(a) || String(a.name || '').localeCompare(String(b.name || ''));
+    });
+  });
 
-  const td = 'padding:3px 0;border-top:1px solid ' + LINE + ';';
-  const line = function (r) {
+  const tdN = 'padding:3px 0;border-top:1px solid ' + LINE + ';';
+  /* The first row of a card sits directly under the banded heading, which
+     already draws the rule. A second one on top of it is a double line. */
+  const td1 = 'padding:3px 0;';
+  const line = function (r, i) {
+    const td = (i === 0) ? td1 : tdN;
     const times = r.away ? r.away
                 : (r['in'] ? (clock(r['in']) + ' \u2013 ' + (r.out ? clock(r.out) : 'no out'))
                            : 'nothing recorded');
@@ -861,16 +888,27 @@ function deskDayBlock(o) {
     if (r.desk > 0 && r.owed > 0) {
       const fill = Math.max(2, Math.min(100, r.pct));
       const rest = 100 - fill;
-      last = '<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;"><tr>'
-        + '<td>'
+      /* The track is DESK_BAR_W wide on every row, and nothing else.
+
+         It used to be width:100% of whatever the column had left, and what
+         the column had left depended on the words in the three cells before
+         it - so a row reading "10:06 AM - 6:53 PM" got a shorter track than
+         one reading "From home", and the bars came out at different lengths
+         down the card. Two people with the same share of their day drew
+         different bars, which is the one thing a bar must not do. The
+         attendance page has always drawn these at a fixed size; this is the
+         same bar, in a message. */
+      last = '<table role="presentation" cellpadding="0" cellspacing="0"><tr>'
+        + '<td width="' + DESK_BAR_W + '" style="width:' + DESK_BAR_W + 'px;">'
         +   '<table role="presentation" cellpadding="0" cellspacing="0" bgcolor="' + DESK_TRACK + '"'
-        +     ' style="width:100%;background:' + DESK_TRACK + ';border-radius:3px;"><tr>'
+        +     ' width="' + DESK_BAR_W + '" style="width:' + DESK_BAR_W + 'px;background:' + DESK_TRACK + ';'
+        +     'border-radius:3px;"><tr>'
         +     '<td bgcolor="' + deskBand(r.pct) + '" height="6" style="width:' + fill + '%;'
         +       'background:' + deskBand(r.pct) + ';border-radius:3px;font-size:0;line-height:0;">&nbsp;</td>'
         +     (rest > 0 ? '<td height="6" style="width:' + rest + '%;font-size:0;line-height:0;">&nbsp;</td>' : '')
         +     '</tr></table>'
         + '</td>'
-        + '<td width="94" align="right" style="padding-left:9px;white-space:nowrap;">'
+        + '<td align="left" style="padding-left:9px;white-space:nowrap;">'
         +   '<b>' + esc(deskClock(r.desk)) + '</b> <span style="color:' + SOFT + ';">of '
         +   esc(deskClock(r.owed)) + '</span></td></tr></table>'
         + (r.spans ? '<div style="margin-top:2px;font-size:10px;color:' + SOFT + ';">'
@@ -879,22 +917,31 @@ function deskDayBlock(o) {
       last = '<span style="color:#8891A0;">' + esc(r.why || 'no reading for this day') + '</span>';
     }
     return '<tr>'
-      + '<td style="' + td + 'padding-right:8px;white-space:nowrap;"><b>' + esc(r.name) + '</b></td>'
+      + '<td style="' + td + 'padding-left:9px;padding-right:8px;white-space:nowrap;"><b>'
+      +   esc(r.name) + '</b></td>'
       + '<td style="' + td + 'padding-right:8px;color:' + timeCol + ';white-space:nowrap;">'
       +   esc(times) + '</td>'
       + '<td align="right" style="' + td + 'padding-right:10px;white-space:nowrap;'
       +   (r.dur ? '' : 'color:#8891A0;') + '">' + esc(r.dur || '—') + '</td>'
-      + '<td valign="middle" style="' + td + '">' + last + '</td>'
+      + '<td valign="middle" style="' + td + 'padding-right:9px;">' + last + '</td>'
       + '</tr>';
   };
   const cards = order.map(function (s) {
     const held = by[s];
+    /* The shift is the heading of its own group, so it is drawn as one: a
+       band across the top with a rule under it. It was a bold line of text
+       sitting on the same white as the names below it, and at ten pixels
+       bold is not enough on its own to say "everything under here starts at
+       half past nine". */
     return '<div style="border:1px solid ' + LINE + ';border-radius:8px;'
-      +   'padding:3px 9px 5px;margin:0 0 5px;">'
-      + '<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;"><tr>'
-      +   '<td style="font-size:10px;font-weight:700;color:' + INK + ';white-space:nowrap;'
-      +     'line-height:1.5;">' + esc(s || 'no shift set') + '</td>'
-      +   '<td align="right" style="font-size:9.5px;color:' + SOFT + ';line-height:1.5;">'
+      +   'margin:0 0 6px;overflow:hidden;">'
+      + '<table role="presentation" cellpadding="0" cellspacing="0" bgcolor="' + DESK_HEAD
+      +   '" style="width:100%;background:' + DESK_HEAD + ';"><tr>'
+      +   '<td style="font-size:10.5px;font-weight:700;color:' + DESK_HEAD_INK + ';'
+      +     'white-space:nowrap;line-height:1.5;padding:4px 9px;'
+      +     'border-bottom:1px solid ' + LINE + ';">' + esc(s || 'no shift set') + '</td>'
+      +   '<td align="right" style="font-size:9.5px;color:' + SOFT + ';line-height:1.5;'
+      +     'padding:4px 9px;border-bottom:1px solid ' + LINE + ';">'
       +     held.length + (held.length === 1 ? ' person' : ' people') + '</td>'
       + '</tr></table>'
       + '<table role="presentation" cellpadding="0" cellspacing="0" '
@@ -903,8 +950,15 @@ function deskDayBlock(o) {
       + '</div>';
   }).join('');
   return '<div style="margin:16px 0 0;">'
+    /* "Yesterday" only when the day shown is actually yesterday. This block
+       reports the last working day, which on a Monday is Saturday and after
+       a holiday is whatever came before it - and the heading called every
+       one of them yesterday. A message sent on Monday the 14th said
+       "Yesterday - Sat, 12 Dec", which is a plain untruth about the date
+       printed next to it. */
     + '<div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;'
-    +   'color:' + SOFT + ';margin-bottom:6px;">Yesterday \u00b7 ' + esc(o.dateLabel || '')
+    +   'color:' + SOFT + ';margin-bottom:6px;">' + esc(o.dayWord || 'Yesterday')
+    +   ' \u00b7 ' + esc(o.dateLabel || '')
     +   ' \u00b7 DeskTime against the day\u2019s work</div>'
     + cards
     + (o.note ? ('<div style="margin-top:7px;font-size:11px;color:#8891A0;">' + esc(o.note) + '</div>') : '')

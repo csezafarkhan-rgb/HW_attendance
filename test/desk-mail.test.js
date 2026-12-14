@@ -205,10 +205,59 @@ const html = (function () {
                   h = h % 12; if (h === 0) h = 12;
                   return h + ':' + ('0' + parseInt(p[1], 10)).slice(-2) + ' ' + ap; } };
   vm.createContext(ctx);
+  /* Read rather than restated: the block's own measurements, taken from the
+     file under test. Hand-copying them here meant a constant added to the
+     block threw a ReferenceError inside the sandbox, which reads as the
+     whole file crashing rather than as a check that failed. */
+  ['DESK_BAR_W', 'DESK_HEAD', 'DESK_HEAD_INK'].forEach(k => {
+    const m = new RegExp('const ' + k + ' = ([^;]+);').exec(MAIL);
+    if (!m) throw new Error('the block no longer defines ' + k);
+    vm.runInContext('const ' + k + ' = ' + m[1] + ';', ctx);
+  });
   ['deskBand', 'deskClock', 'deskSlotMin', 'deskDayBlock']
     .forEach(n => vm.runInContext(grab(MAIL, n), ctx));
   return ctx.deskDayBlock({ dateLabel: "Mon, 7 Dec' 2026", rows: ROWS, note: '3 more are hidden.' });
 })();
+
+/* One bar, one size. The track used to be width:100% of whatever the row's
+   three text cells had left over, so a row reading "10:06 AM - 6:53 PM" drew
+   a shorter track than one reading "From home" - two people with the same
+   share of their day drawing different bars, which is the one thing a bar
+   must not do. */
+check('every bar is drawn at one width',
+  (() => {
+    const t = html.match(/width:(\d+)px;background:#C3CEDE/g) || [];
+    return t.length > 1 && new Set(t).size === 1;
+  })(),
+  html.match(/width:[^;]+;background:#C3CEDE/g));
+check('and not at whatever width the words beside it left over',
+  !/width:100%;background:#C3CEDE/.test(html), null);
+
+/* The shift is the heading of its group and is drawn as one. */
+check('the shift heading sits on a band, ruled off from its rows',
+  /background:#EEF2F8/.test(html) && /border-bottom:1px solid/.test(html), null);
+
+/* Longest at the computer first, within a group and never across them: a
+   day that starts at half past nine and a night that starts at six are not
+   two entries in one ranking, and the grouping exists to say so. */
+check('the longest day is at the top of its own group',
+  (() => {
+    const who = (html.match(/<b>([^<]+)<\/b><\/td>/g) || [])
+      .map(x => x.replace(/<\/?b>|<\/td>/g, ''));
+    const rank = ROWS.slice().sort((p, q) => {
+      const v = r => (r.desk > 0 && r.owed > 0) ? r.desk : -1;
+      return v(q) - v(p);
+    });
+    const best = rank[0] && rank[0].name;
+    return who.length > 1 && who.indexOf(best) > -1
+      && !ROWS.every((r, i) => (ROWS[i] || {}).name === who[i]);
+  })(), null);
+
+/* "Yesterday" only when it is. The block reports the last working day,
+   which on a Monday is Saturday, and the heading called it yesterday. */
+check('the heading takes the word it is given, falling back to Yesterday',
+  /esc\(o\.dayWord \|\| .Yesterday.\)/.test(MAIL)
+  && /Yesterday · Mon, 7 Dec/.test(html), null);
 
 check('the heading says which day, and says DeskTime',
   /Yesterday · Mon, 7 Dec' 2026/.test(html) && /DeskTime against the day’s work/.test(html),
@@ -268,15 +317,17 @@ check('a day away says where they were',
 check('every row has a cell in every column',
   (() => {
     if (/colspan/i.test(html)) return false;
-    /* The bar is a table of its own inside the last cell, so the cells a row
-       owns are counted by the border that rules it off - which the ones inside
-       the bar do not carry. */
-    const chunks = html.split(/(?=<tr><td style="padding:3px 0;border-top)/).slice(1);
+    /* Counted on the row padding, which all four cells of a row carry and
+       no cell inside the bar's own table does. It used to be counted on the
+       border-top that rules a row off, and the first row of each card has
+       none: it sits under the banded shift heading, which draws that line
+       itself, and a second one there is a double rule. */
+    const chunks = html.split(/(?=<tr><td style="padding:3px 0;)/).slice(1);
     return chunks.length === ROWS.length
-      && chunks.every(c => (c.match(/border-top:1px solid/g) || []).length === 4);
+      && chunks.every(c => (c.match(/padding:3px 0;/g) || []).length === 4);
   })(),
-  html.split(/(?=<tr><td style="padding:3px 0;border-top)/).slice(1)
-    .map(c => (c.match(/border-top:1px solid/g) || []).length));
+  html.split(/(?=<tr><td style="padding:3px 0;)/).slice(1).map(c =>
+    (c.match(/padding:3px 0;/g) || []).length));
 
 /* What C1 is: a card to a shift, the shift said once at its head, and the
    cards running down the day rather than down the alphabet. */

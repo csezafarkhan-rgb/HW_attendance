@@ -3036,7 +3036,14 @@ async function buildDailyEmail(orgId, day, opts) {
     try {
       const d = await deskYesterday(orgId, day, names);
       if (d) {
+        /* Which day it is, said in the word that is true of it. The block
+           reports the last working day: on a Monday that is Saturday, and
+           after a holiday it is whatever came before. Only when it lands on
+           the calendar day before today is "yesterday" the right word. */
+        const dayBefore = new Date(new Date(day + 'T00:00:00Z').getTime() - 86400000)
+          .toISOString().slice(0, 10);
         desk = { dateLabel: mailer.fmtDay(d.on, true), rows: d.rows,
+                 dayWord: d.on === dayBefore ? 'Yesterday' : 'Previous working day',
                  note: hidden > 0
                    ? (hidden + ' more on the roster ' + (hidden === 1 ? 'is' : 'are')
                       + ' hidden on the portal and left out of this.') : '' };

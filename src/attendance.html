@@ -852,7 +852,12 @@ body{
 .ml-note{ font-size:12px; color:var(--ink-soft); padding:10px 2px; }
 .em-prev{ position:fixed; inset:0; z-index:9000; display:flex; align-items:center; justify-content:center;
   padding:24px; background:rgba(16,24,40,.45); }
-.em-prev-card{ width:min(680px, 100%); max-height:92vh; display:flex; flex-direction:column;
+/* The window was 680px and nothing else, which is a narrow column for a
+   message whose whole point is a wide table of bars. Three sizes, because a
+   slider is a decision to make every time and three is a decision made
+   once. */
+.em-prev-card{ width:min(var(--prevw, 680px), 100%); max-height:var(--prevh, 92vh);
+  display:flex; flex-direction:column;
   background:#fff; border-radius:14px; overflow:hidden; box-shadow:0 24px 60px rgba(16,24,40,.28); }
 .em-prev-top{ padding:13px 16px; border-bottom:1px solid var(--line); }
 .em-prev-top b{ display:block; font-size:13.5px; }
@@ -873,7 +878,19 @@ body{
   background:#fff; cursor:pointer; font-size:15px; line-height:1; color:var(--ink); }
 .em-pg-b:hover:not(:disabled){ border-color:#3B7DF5; color:#3B7DF5; }
 .em-pg-b:disabled{ opacity:.35; cursor:default; }
-.em-prev-body{ flex:1 1 auto; width:100%; min-height:380px; border:0; background:#F3F6FB; }
+.em-prev-body{ flex:1 1 auto; width:100%; min-height:var(--prevb, 380px); border:0;
+  background:#F3F6FB; }
+/* Three steps, in the corner the subject is in, because that is where the
+   eye already is when the window opens. */
+.em-prev-sz{ display:flex; border:1px solid var(--line); border-radius:7px; overflow:hidden;
+  flex:none; align-self:flex-start; }
+.em-prev-sz button{ width:auto !important; flex:none !important; border:0; border-radius:0;
+  padding:3px 9px; font:inherit; font-size:11px; font-weight:700; line-height:1.5;
+  background:transparent; color:var(--ink); cursor:pointer; }
+.em-prev-sz button + button{ border-left:1px solid var(--line); }
+.em-prev-sz button[aria-pressed="true"]{ background:var(--ink); color:#fff; }
+.em-prev-head{ display:flex; align-items:flex-start; gap:10px; }
+.em-prev-head > div{ flex:1 1 auto; min-width:0; }
 .em-prev-foot{ display:flex; align-items:center; gap:8px; padding:11px 14px; border-top:1px solid var(--line); }
 .em-prev-msg{ flex:1 1 auto; font-size:11.5px; color:#B3261E; }
 .em-prev-foot .btn{ width:auto !important; flex:none !important; padding:7px 16px; font-size:12.5px; }
@@ -13638,6 +13655,21 @@ function buildExcelBackup(){
      It sits out here rather than inside the Email menu because the work log is
      sent from its own page as well, and that page was sending without showing
      anybody anything. */
+  /* How wide the message may be read. The window opened at one size, and
+     the thing most often read in it is a table of names against bars, which
+     is the shape that suffers most from a narrow column. */
+  var EM_SIZES = [
+    { k:'S', w:'680px',  h:'92vh', b:'380px', t:'Narrow' },
+    { k:'M', w:'900px',  h:'94vh', b:'520px', t:'Normal' },
+    { k:'L', w:'1180px', h:'96vh', b:'680px', t:'Wide' }
+  ];
+  var EM_SIZE_KEY = 'hw.mailPreviewSize';
+  function emSizeNow(){
+    var k = '';
+    try{ k = localStorage.getItem(EM_SIZE_KEY) || ''; }catch(e){}
+    for(var i = 0; i < EM_SIZES.length; i++) if(EM_SIZES[i].k === k) return EM_SIZES[i];
+    return EM_SIZES[0];
+  }
   function showPreview(pv, onSend){
     /* Every message this one press stands behind, where the server sent them
        all. Leave is gathered by whoever may decide it - one message each - so
@@ -13663,9 +13695,18 @@ function buildExcelBackup(){
                + '<button type="button" class="em-pg-b" data-em-next aria-label="Next message">›</button>'
                + '</div>')
             : '')
-      +   '<b class="em-prev-subj"></b>'
-      +   '<span class="em-prev-to"></span>'
-      +   '<span class="em-prev-cc"></span>'
+      +   '<div class="em-prev-head"><div>'
+      +     '<b class="em-prev-subj"></b>'
+      +     '<span class="em-prev-to"></span>'
+      +     '<span class="em-prev-cc"></span>'
+      +   '</div>'
+      +   '<div class="em-prev-sz">'
+      +     EM_SIZES.map(function(z){
+            return '<button type="button" data-em-sz="' + z.k + '" aria-pressed="false" '
+              + 'title="' + z.t + '">' + z.k + '</button>';
+          }).join('')
+      +   '</div>'
+      + '</div>'
       + '</div>'
       + '<iframe class="em-prev-body" sandbox=""></iframe>'
       + '<div class="em-prev-foot"><span class="em-prev-msg"></span>'
@@ -13673,6 +13714,29 @@ function buildExcelBackup(){
       +   '<button type="button" class="btn primary" data-em-send></button></div>'
       + '</div>';
     document.body.appendChild(wrap);
+    /* Set once as the window opens, and again on every press. The choice is
+       the person's and it is kept: a window resized every time it opens is
+       a setting that was never made. */
+    var card = wrap.querySelector('.em-prev-card');
+    var wear = function(z){
+      card.style.setProperty('--prevw', z.w);
+      card.style.setProperty('--prevh', z.h);
+      card.style.setProperty('--prevb', z.b);
+      Array.prototype.forEach.call(wrap.querySelectorAll('[data-em-sz]'), function(b){
+        b.setAttribute('aria-pressed', b.getAttribute('data-em-sz') === z.k ? 'true' : 'false');
+      });
+    };
+    wear(emSizeNow());
+    Array.prototype.forEach.call(wrap.querySelectorAll('[data-em-sz]'), function(b){
+      b.onclick = function(){
+        var k = b.getAttribute('data-em-sz');
+        for(var i = 0; i < EM_SIZES.length; i++) if(EM_SIZES[i].k === k){
+          wear(EM_SIZES[i]);
+          try{ localStorage.setItem(EM_SIZE_KEY, k); }catch(e){}
+          return;
+        }
+      };
+    });
     var frame = wrap.querySelector('iframe');
     var draw = function(){
       var m = mails[at] || mails[0];
