@@ -3415,6 +3415,28 @@ function deskApprovedOf(c, emp, day, full) {
   if (m == null || isNaN(m) || m < 0) return null;
   return Math.min(m, full);
 }
+/* Why a Saturday asked nothing of somebody.
+
+   deskOwedOf returns null at five different points and the caller cannot
+   tell which one it was, so a person whose Saturday is their own looked
+   exactly like a person the reckoning could not be had for - and both were
+   dropped from the block entirely. Munish, karan and Habib have Saturday
+   off, so on a Saturday they simply were not in the message: not shown as
+   off, not counted among the hidden, just absent from a block that claims
+   to measure the day.
+
+   The tests below it are deskOwedOf's own, in deskOwedOf's order, so a day
+   the office was shut or a day spent on leave is not called a Saturday off
+   merely because it fell on a Saturday. */
+function deskOffWhy(c, emp, day) {
+  const dow = new Date(day + 'T00:00:00Z').getUTCDay();
+  if (dow !== 6) return '';
+  if (c.officialLeaves[day]) return '';
+  const ov = c.overrides[emp + '|' + day];
+  if (ov && ov.cat === 'LEAVE') return '';
+  const p = c.satPolicy[emp];
+  return (p && p.mode === 'OFF') ? 'Saturday off' : '';
+}
 function deskOwedOf(c, emp, day) {
   const dow = new Date(day + 'T00:00:00Z').getUTCDay();
   if (dow === 0) return null;                                 // Sunday
@@ -3537,6 +3559,7 @@ async function deskYesterday(orgId, day, names) {
     const rec = byEmp[n] || manual[n + '|' + on] || {};
     const sh = c.dayShifts[n + '|' + on] || shiftFor(c.assignments, n, on) || '9:30-6:30';
     const ov = c.overrides[n + '|' + on];
+    const off = deskOffWhy(c, n, on);
     return { name: shown[n] || n, emp: n, shift: deskShiftSaid(sh),
              'in': rec['in'] || '', out: (rec.out && rec.out !== '-') ? rec.out : '',
              dur: deskDaySaid(rec, deskShiftOf(c, n, on).overnight),
@@ -3544,11 +3567,23 @@ async function deskYesterday(orgId, day, names) {
                  : ov && ov.cat === 'WFH' ? 'From home'
                  : ov && ov.cat === 'VISIT' ? 'Visit' : '',
              owed: owed || 0,
-             desk: share ? share.desk : 0,
+             /* A share cannot be worked out when nothing was owed, so there
+                is no share to read the minutes off. DeskTime still saw what
+                it saw: somebody who put in two hours on their own Saturday
+                put them in, and taking the figure only from the share threw
+                that away and left the row saying "Saturday off" and nothing
+                more. There is no bar either way - a share of nothing is not
+                a thing to draw. */
+             desk: share ? share.desk
+                 : ((seen && seen.mins > 0) ? seen.mins : 0),
              pct: share ? share.pct : 0,
              spans: share ? !!share.spans : false,
-             why: share ? '' : (seen ? seen.said : '') };
-  }).filter(r => r.owed > 0 || r.desk > 0);
+             off: off,
+             why: share ? '' : ((seen && seen.said) ? seen.said : off) };
+    /* Somebody whose Saturday is their own is kept, and says so. The filter
+       asked only whether the day wanted something of them or they had given
+       it something, and a day off answers no to both. */
+  }).filter(r => r.owed > 0 || r.desk > 0 || r.off);
   if (!rows.some(r => r.desk > 0)) return null;
   return { on: on, rows: rows };
 }

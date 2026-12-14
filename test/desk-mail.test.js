@@ -100,7 +100,7 @@ function srvWorld() {
   ['parseShiftSpan', 'shiftFor', 'minsClock', 'deskDayAdd', 'deskClockMin',
    'deskStartsAtMidnight', 'deskRunsToMidnight', 'deskShiftOf', 'deskSeenOf',
    'deskApprovedOf', 'deskOwedOf', 'deskShareOf', 'deskShiftSaid', 'deskDaySaid',
-   'deskLastWorkingDay'].forEach(
+   'deskLastWorkingDay', 'deskOffWhy'].forEach(
      n => vm.runInContext(grab(SRV, n), ctx));
   const assignments = {};
   Object.keys(SHIFTS).forEach(n => { assignments[n] = [{ from: '0000-01-01', shift: SHIFTS[n] }]; });
@@ -157,6 +157,43 @@ check('and the Monday that carried a late Sunday is in the message too, marked',
     return !!s && s.desk === 521 && s.pct === 112 && s.cut === 'from midnight'; })(),
   S.deskShareOf(S.C, 'Himanshu', '2026-12-07'));
 
+/* A Saturday that is somebody's own.
+
+   It used to be indistinguishable from a day the reckoning could not be had
+   for: deskOwedOf returns null at five different points and says nothing
+   about which, so the people whose Saturday is theirs were dropped from the
+   block along with the unreadable ones - three of them, every Saturday,
+   absent from a message that claims to measure the day. */
+{
+  const sat = '2026-12-12', weekday = '2026-12-10';
+  const world = extra => Object.assign({}, S.C,
+    { overrides: {}, officialLeaves: {}, satPolicy: {} }, extra);
+  const off = { satPolicy: { 'Zafar Khan': { mode: 'OFF' } } };
+  check('a Saturday somebody has off says so',
+    S.deskOffWhy(world(off), 'Zafar Khan', sat) === 'Saturday off',
+    S.deskOffWhy(world(off), 'Zafar Khan', sat));
+  check('and a Saturday they are due in on says nothing',
+    S.deskOffWhy(world({ satPolicy: { 'Zafar Khan': { mode: 'WFH', hours: 4 } } }),
+                 'Zafar Khan', sat) === '', null);
+  check('a weekday is never a Saturday off, whatever the policy says',
+    S.deskOffWhy(world(off), 'Zafar Khan', weekday) === '', null);
+  /* The office being shut, or the whole day being away, is why that day
+     asked nothing - not the Saturday policy. Naming the policy for either
+     would be naming the wrong cause. */
+  check('a Saturday the office was shut is not called a Saturday off',
+    S.deskOffWhy(world({ satPolicy: off.satPolicy,
+                         officialLeaves: { '2026-12-12': 'Founders Day' } }),
+                 'Zafar Khan', sat) === '', null);
+  check('nor is a Saturday spent on leave',
+    S.deskOffWhy(world({ satPolicy: off.satPolicy,
+                         overrides: { 'Zafar Khan|2026-12-12': { cat: 'LEAVE' } } }),
+                 'Zafar Khan', sat) === '', null);
+  /* And it agrees with the figure, or a row would carry a reason and a bar
+     at once. */
+  check('a day it names is a day nothing was asked for',
+    S.deskOwedOf(world(off), 'Zafar Khan', sat) === null, null);
+}
+
 /* Which day the block is about. */
 check('yesterday is the day before',
   S.deskLastWorkingDay(S.C, WHO, '2026-12-08') === '2026-12-07',
@@ -191,6 +228,9 @@ const ROWS = [
   { name: 'Munish Dhamija', shift: '10:00-7:00', 'in': '11:58', out: '19:21', dur: '7:23',
     away: '', owed: 465, desk: 5, pct: 1, spans: false, why: '' }
 ];
+/* Kept, so a later check can draw a block of its own rather than build a
+   second sandbox that would drift from this one. */
+let M;
 const html = (function () {
   const ctx = { console, Math, String, Number, esc: s => String(s == null ? '' : s)
                   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -216,6 +256,7 @@ const html = (function () {
   });
   ['deskBand', 'deskClock', 'deskSlotMin', 'deskDayBlock']
     .forEach(n => vm.runInContext(grab(MAIL, n), ctx));
+  M = ctx;
   return ctx.deskDayBlock({ dateLabel: "Mon, 7 Dec' 2026", rows: ROWS, note: '3 more are hidden.' });
 })();
 
@@ -257,6 +298,26 @@ check('every group lays its columns out from the same plan',
    wherever that allowed. */
 check('the bar has its cell to itself',
   !/#C3CEDE[\s\S]{0,400}?of <\/span>/.test(html.replace(/<\/tr>[\s\S]*/, '')), null);
+
+/* Drawn as an ordinary row: the bar's cell empty, because there is nothing
+   to draw a share against, and the reason where the figure goes. */
+{
+  const held = M.deskDayBlock({ dateLabel: 'x', rows: [
+    { name: 'Munish Dhamija', shift: '9:30 AM - 6:30 PM', why: 'Saturday off',
+      owed: 0, desk: 0, pct: 0 },
+    { name: 'karan Ahuja', shift: '9:30 AM - 6:30 PM', why: 'Saturday off',
+      owed: 0, desk: 135, pct: 0 }] });
+  check('a Saturday off is shown rather than left out',
+    /Munish Dhamija/.test(held) && /Saturday off/.test(held), null);
+  /* Somebody who put in two and a quarter hours on their own Saturday did
+     put them in, and a row reading only "Saturday off" hides it. */
+  check('and time put in on a day off is still reported',
+    /2:15 at the computer/.test(held), null);
+  check('while a day off with nothing on it says only that',
+    held.indexOf('at the computer') === held.lastIndexOf('at the computer'), null);
+  check('and neither draws a bar',
+    held.indexOf('#C3CEDE') === -1, null);
+}
 
 /* A rule between today's figures and the day before them. */
 check('a line divides it from the day above it',

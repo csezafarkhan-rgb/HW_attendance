@@ -934,9 +934,18 @@ function deskDayBlock(o) {
     } else {
       /* No bar to draw, so the cell that draws bars stays empty and the
          reason goes where the figure would have been - it is what stands in
-         for the figure, not a second kind of row. */
+         for the figure, not a second kind of row.
+
+         There is no bar because there is nothing to draw one against: a
+         Saturday that is somebody's own asks nothing of them, so a share of
+         it cannot be worked out. The time still shows when there is any -
+         somebody who put in two hours on their day off did put in two
+         hours, and a row reading only "Saturday off" would be hiding it. */
       bar = '';
-      last = '<span style="color:#8891A0;">' + esc(r.why || 'no reading for this day') + '</span>';
+      last = '<span style="color:#8891A0;">' + esc(r.why || 'no reading for this day')
+        + ((r.desk > 0 && !(r.owed > 0))
+            ? (' \u00b7 ' + esc(deskClock(r.desk)) + ' at the computer') : '')
+        + '</span>';
     }
     return '<tr>'
       + '<td style="' + td + 'padding-left:9px;padding-right:8px;white-space:nowrap;"><b>'
