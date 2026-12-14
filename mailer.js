@@ -828,8 +828,23 @@ function deskBand(pct) {
    read in the same glance. Grouped because a night that begins at six in the
    evening has nothing to say to a day that begins at half past nine, and a
    list that mixes them invites the comparison anyway. */
-/* One width for every bar in the block, and the band behind a shift. */
+/* One width for every bar in the block, and the band behind a shift.
+
+   DESK_COLS is the whole point of the plan: each shift is its own table,
+   and a table left to size itself does it from its own contents. The group
+   holding "10:06 AM - 6:53 PM" sized its time column wider than the group
+   holding "From home", so its bar column began further right and that
+   group's bars sat shifted against the ones above. Every group lays its
+   columns out from this one plan now, so a bar begins at the same place on
+   every row of the block, whichever shift it belongs to. */
 const DESK_BAR_W = 120;
+const DESK_COLS = '<colgroup>'
+  + '<col style="width:130px">'
+  + '<col style="width:112px">'
+  + '<col style="width:44px">'
+  + '<col style="width:' + (DESK_BAR_W + 18) + 'px">'
+  + '<col>'
+  + '</colgroup>';
 const DESK_HEAD = '#EEF2F8';
 const DESK_HEAD_INK = '#1F3A5F';
 function deskSlotMin(s) {
@@ -884,7 +899,7 @@ function deskDayBlock(o) {
                            : 'nothing recorded');
     const timeCol = (!r.away && !r['in']) ? '#C0392B' : SOFT;
     /* The reading, or the reason there is not one to use. */
-    let last;
+    let last, bar;
     if (r.desk > 0 && r.owed > 0) {
       const fill = Math.max(2, Math.min(100, r.pct));
       const rest = 100 - fill;
@@ -898,22 +913,29 @@ function deskDayBlock(o) {
          different bars, which is the one thing a bar must not do. The
          attendance page has always drawn these at a fixed size; this is the
          same bar, in a message. */
-      last = '<table role="presentation" cellpadding="0" cellspacing="0"><tr>'
-        + '<td width="' + DESK_BAR_W + '" style="width:' + DESK_BAR_W + 'px;">'
-        +   '<table role="presentation" cellpadding="0" cellspacing="0" bgcolor="' + DESK_TRACK + '"'
-        +     ' width="' + DESK_BAR_W + '" style="width:' + DESK_BAR_W + 'px;background:' + DESK_TRACK + ';'
-        +     'border-radius:3px;"><tr>'
-        +     '<td bgcolor="' + deskBand(r.pct) + '" height="6" style="width:' + fill + '%;'
-        +       'background:' + deskBand(r.pct) + ';border-radius:3px;font-size:0;line-height:0;">&nbsp;</td>'
-        +     (rest > 0 ? '<td height="6" style="width:' + rest + '%;font-size:0;line-height:0;">&nbsp;</td>' : '')
-        +     '</tr></table>'
-        + '</td>'
-        + '<td align="left" style="padding-left:9px;white-space:nowrap;">'
-        +   '<b>' + esc(deskClock(r.desk)) + '</b> <span style="color:' + SOFT + ';">of '
-        +   esc(deskClock(r.owed)) + '</span></td></tr></table>'
+      /* Nothing shares the bar's cell. The figure used to sit beside it in
+         a table of their own, which made the pair as wide as the figure's
+         longest wording and left the bar to start wherever that allowed.
+         Each has a column now, so the bar's cell is one width on every row
+         and the track fills it exactly. */
+      bar = '<table role="presentation" cellpadding="0" cellspacing="0" bgcolor="' + DESK_TRACK + '"'
+        + ' width="' + DESK_BAR_W + '" height="6" style="width:' + DESK_BAR_W + 'px;height:6px;'
+        + 'background:' + DESK_TRACK + ';border-radius:3px;border-collapse:collapse;"><tr>'
+        + '<td bgcolor="' + deskBand(r.pct) + '" height="6" style="width:' + fill + '%;height:6px;'
+        +   'background:' + deskBand(r.pct) + ';border-radius:3px;font-size:0;line-height:0;'
+        +   'mso-line-height-rule:exactly;">&nbsp;</td>'
+        + (rest > 0 ? ('<td height="6" style="width:' + rest + '%;height:6px;font-size:0;'
+            + 'line-height:0;mso-line-height-rule:exactly;">&nbsp;</td>') : '')
+        + '</tr></table>';
+      last = '<b>' + esc(deskClock(r.desk)) + '</b> <span style="color:' + SOFT + ';">of '
+        + esc(deskClock(r.owed)) + '</span>'
         + (r.spans ? '<div style="margin-top:2px;font-size:10px;color:' + SOFT + ';">'
             + 'one night of work, read across two dates</div>' : '');
     } else {
+      /* No bar to draw, so the cell that draws bars stays empty and the
+         reason goes where the figure would have been - it is what stands in
+         for the figure, not a second kind of row. */
+      bar = '';
       last = '<span style="color:#8891A0;">' + esc(r.why || 'no reading for this day') + '</span>';
     }
     return '<tr>'
@@ -923,7 +945,9 @@ function deskDayBlock(o) {
       +   esc(times) + '</td>'
       + '<td align="right" style="' + td + 'padding-right:10px;white-space:nowrap;'
       +   (r.dur ? '' : 'color:#8891A0;') + '">' + esc(r.dur || '—') + '</td>'
-      + '<td valign="middle" style="' + td + 'padding-right:9px;">' + last + '</td>'
+      + '<td valign="middle" style="' + td + '">' + bar + '</td>'
+      + '<td valign="middle" style="' + td + 'padding-left:9px;padding-right:9px;'
+      +   'white-space:nowrap;">' + last + '</td>'
       + '</tr>';
   };
   const cards = order.map(function (s) {
@@ -945,11 +969,15 @@ function deskDayBlock(o) {
       +     held.length + (held.length === 1 ? ' person' : ' people') + '</td>'
       + '</tr></table>'
       + '<table role="presentation" cellpadding="0" cellspacing="0" '
-      +   'style="width:100%;border-collapse:collapse;font-size:11.5px;">'
-      +   held.map(line).join('') + '</table>'
+      +   'style="width:100%;table-layout:fixed;border-collapse:collapse;font-size:11.5px;">'
+      +   DESK_COLS + held.map(line).join('') + '</table>'
       + '</div>';
   }).join('');
-  return '<div style="margin:16px 0 0;">'
+  /* A rule above the heading. Today's figures and the last working day's
+     ran together down one page with nothing between them but a change of
+     wording, and the eye does not read a heading as a boundary when the
+     thing above it ends in a table too. */
+  return '<div style="margin:18px 0 0;padding-top:14px;border-top:1px solid ' + LINE + ';">'
     /* "Yesterday" only when the day shown is actually yesterday. This block
        reports the last working day, which on a Monday is Saturday and after
        a holiday is whatever came before it - and the heading called every

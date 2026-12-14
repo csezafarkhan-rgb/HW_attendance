@@ -209,7 +209,7 @@ const html = (function () {
      file under test. Hand-copying them here meant a constant added to the
      block threw a ReferenceError inside the sandbox, which reads as the
      whole file crashing rather than as a check that failed. */
-  ['DESK_BAR_W', 'DESK_HEAD', 'DESK_HEAD_INK'].forEach(k => {
+  ['DESK_BAR_W', 'DESK_COLS', 'DESK_HEAD', 'DESK_HEAD_INK'].forEach(k => {
     const m = new RegExp('const ' + k + ' = ([^;]+);').exec(MAIL);
     if (!m) throw new Error('the block no longer defines ' + k);
     vm.runInContext('const ' + k + ' = ' + m[1] + ';', ctx);
@@ -226,10 +226,41 @@ const html = (function () {
    must not do. */
 check('every bar is drawn at one width',
   (() => {
-    const t = html.match(/width:(\d+)px;background:#C3CEDE/g) || [];
+    const t = html.match(/width:(\d+)px;height:6px;background:#C3CEDE/g) || [];
     return t.length > 1 && new Set(t).size === 1;
   })(),
-  html.match(/width:[^;]+;background:#C3CEDE/g));
+  html.match(/width:[^;]+;[^;]*;background:#C3CEDE/g));
+
+/* And one height, stated on the track and on both cells inside it, because
+   a cell that inherits a line-height draws itself taller than the bar it is
+   supposed to be. */
+check('and at one thickness',
+  (() => {
+    const h = html.match(/height="6"/g) || [];
+    return h.length >= 2 && /height:6px/.test(html);
+  })(), null);
+
+/* The defect the fixed track did not fix: each shift is its own table, and
+   a table left to size itself does it from its own contents, so the group
+   holding "10:06 AM - 6:53 PM" began its bar column further right than the
+   group holding "From home". Identical bars, shifted against each other. */
+check('every group lays its columns out from the same plan',
+  (() => {
+    const g = html.match(/<colgroup>[\s\S]*?<\/colgroup>/g) || [];
+    const cards = html.match(/table-layout:fixed/g) || [];
+    return g.length > 1 && new Set(g).size === 1 && cards.length === g.length;
+  })(),
+  (html.match(/<colgroup>[\s\S]*?<\/colgroup>/g) || []).length);
+
+/* The figure moved out of the bar's cell. Sharing one made the pair as wide
+   as the figure's longest wording, which is what let the bar start
+   wherever that allowed. */
+check('the bar has its cell to itself',
+  !/#C3CEDE[\s\S]{0,400}?of <\/span>/.test(html.replace(/<\/tr>[\s\S]*/, '')), null);
+
+/* A rule between today's figures and the day before them. */
+check('a line divides it from the day above it',
+  /border-top:1px solid [^"]*;">[\s\S]{0,200}?letter-spacing/.test(html), null);
 check('and not at whatever width the words beside it left over',
   !/width:100%;background:#C3CEDE/.test(html), null);
 
@@ -324,7 +355,7 @@ check('every row has a cell in every column',
        itself, and a second one there is a double rule. */
     const chunks = html.split(/(?=<tr><td style="padding:3px 0;)/).slice(1);
     return chunks.length === ROWS.length
-      && chunks.every(c => (c.match(/padding:3px 0;/g) || []).length === 4);
+      && chunks.every(c => (c.match(/padding:3px 0;/g) || []).length === 5);
   })(),
   html.split(/(?=<tr><td style="padding:3px 0;)/).slice(1).map(c =>
     (c.match(/padding:3px 0;/g) || []).length));
