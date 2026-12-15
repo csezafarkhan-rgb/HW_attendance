@@ -890,7 +890,14 @@ body{
 .em-prev-sz button + button{ border-left:1px solid var(--line); }
 .em-prev-sz button[aria-pressed="true"]{ background:var(--ink); color:#fff; }
 .em-prev-head{ display:flex; align-items:flex-start; gap:10px; }
+/* The subject and addresses take the room that is going. */
 .em-prev-head > div{ flex:1 1 auto; min-width:0; }
+/* Except the size group, which is also a div in this row, and took the
+   room with them: three buttons of 80px in a bordered box of 229, so the
+   border ran on past L as an empty white trough. It already asked for
+   flex:none, but one class loses to a class and a tag, so the rule above
+   won. Named here with both, after it, where it cannot. */
+.em-prev-head > .em-prev-sz{ flex:0 0 auto; min-width:0; }
 .em-prev-foot{ display:flex; align-items:center; gap:8px; padding:11px 14px; border-top:1px solid var(--line); }
 .em-prev-msg{ flex:1 1 auto; font-size:11.5px; color:#B3261E; }
 .em-prev-foot .btn{ width:auto !important; flex:none !important; padding:7px 16px; font-size:12.5px; }
@@ -13664,11 +13671,20 @@ function buildExcelBackup(){
     { k:'L', w:'1180px', h:'96vh', b:'680px', t:'Wide' }
   ];
   var EM_SIZE_KEY = 'hw.mailPreviewSize';
+  /* Wide unless the reader has said otherwise. The yesterday block is six
+     columns of table and 680px is a narrow column to read it in - the
+     first thing to do on opening the window was widen it. A choice already
+     made is still kept, so this changes the starting point and not the
+     setting. */
+  var EM_SIZE_DEFAULT = 'L';
+  function emSizeOf(k){
+    for(var i = 0; i < EM_SIZES.length; i++) if(EM_SIZES[i].k === k) return EM_SIZES[i];
+    return null;
+  }
   function emSizeNow(){
     var k = '';
     try{ k = localStorage.getItem(EM_SIZE_KEY) || ''; }catch(e){}
-    for(var i = 0; i < EM_SIZES.length; i++) if(EM_SIZES[i].k === k) return EM_SIZES[i];
-    return EM_SIZES[0];
+    return emSizeOf(k) || emSizeOf(EM_SIZE_DEFAULT) || EM_SIZES[0];
   }
   function showPreview(pv, onSend){
     /* Every message this one press stands behind, where the server sent them

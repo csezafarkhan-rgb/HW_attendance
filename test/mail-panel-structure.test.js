@@ -122,6 +122,34 @@ const lv = depthAt('data-em-pane="lv"');
 /* And the tabs are the settings box's own, above the panes. */
 ok('the tab strip is inside the settings box', depthAt('class="em-tabs"') === set + 1);
 
+/* ---- the preview window's size control ---- */
+
+/* The group is three small buttons in a bordered box. It asked for flex:none,
+   but `.em-prev-head > div` - which it also matches, being a div in that row -
+   is a class AND a tag and so beats a lone class. The group stretched to the
+   room going spare and the border ran on past L as an empty white trough.
+
+   Read as specificity rather than as pixels: whatever sets the group's flex
+   must be named with at least as much as the rule that stretches its row. */
+ok('the size group is not stretched by the rule that stretches its row',
+  /\.em-prev-head > \.em-prev-sz\{[^}]*flex:0 0 auto/.test(SRC)
+  && SRC.indexOf('.em-prev-head > .em-prev-sz{')
+       > SRC.indexOf('.em-prev-head > div{'));
+
+/* Wide unless the reader has said otherwise: the yesterday block is six
+   columns of table, and the first thing to do in a 680px window was widen
+   it. A size already chosen is still honoured, so this is the starting
+   point and not the setting. */
+ok('the preview opens at the wide size', /var EM_SIZE_DEFAULT = 'L';/.test(SRC));
+ok('and a size already chosen still wins over it',
+  /return emSizeOf\(k\) \|\| emSizeOf\(EM_SIZE_DEFAULT\) \|\| EM_SIZES\[0\];/.test(SRC));
+ok('and the default names a size that exists',
+  (() => {
+    const m = /var EM_SIZE_DEFAULT = '(\w+)';/.exec(SRC);
+    const list = /var EM_SIZES = \[([\s\S]*?)\];/.exec(SRC);
+    return !!m && !!list && new RegExp("k:'" + m[1] + "'").test(list[1]);
+  })());
+
 console.log(fail ? ('FAILED (' + fail + ' of ' + (pass + fail) + ')')
                  : ('ALL PASS (' + pass + ' checks)'));
 process.exit(fail ? 1 : 0);
