@@ -137,23 +137,23 @@ check('a day exactly matched is not "past" it', ctx.deskBand(100) === 'hi', null
   check('the colour ' + c + ' is the one that page already draws',
     (APP.match(new RegExp(c.replace('#', '#'), 'g')) || []).length >= 2, null);
 });
+/* The height itself is a judgement and may change; that the two agree is
+   not. One bar drawn two thicknesses in two places is two bars to read. */
+const barH = (re => { const m = re.exec(APP); return m && m[1]; });
+const hGrid = barH(/\.desk-bar\{[^}]*height:\s*(\d+)px/);
+const hPage = barH(/\.dt-use-bar\{[^}]*height:\s*(\d+)px/);
 check('and the bar is the same height as that page’s',
-  /\.desk-bar\{[^}]*height:\s*5px/.test(APP) && /\.dt-use-bar\{[^}]*height:\s*5px/.test(APP), null);
+  !!hGrid && hGrid === hPage, hGrid + ' vs ' + hPage);
+/* A whole number of pixels, or the browser paints a row of half-lit edge
+   at top and bottom and the bar reads thicker and softer than it is. */
+check('and it is a whole number of pixels tall',
+  /\.desk-bar\{[^}]*height:\s*\d+px/.test(APP)
+  && !/\.desk-bar\{[^}]*height:\s*[\d.]*\.\d+px/.test(APP), hGrid);
 
 /* ---- the cell ---- */
 const cell = ctx.deskBarCell(share, true);
-/* The bar belongs to the two columns that say when the day began and ended.
-   It used to run across all six and finish under TRIPS OUT, where the cell
-   above holds a dash, so its last stretch read as a small stray bar. */
-check('the bar covers the two time columns and not the numbers after them',
-  /colspan="2"/.test(cell) && !/colspan="6"/.test(cell), cell.slice(0, 80));
-/* The four it gives up are still covered. A row narrower than the day row
-   above it lets every bar after this one slide along to fill the gap. */
-check('and the four columns it gives up are covered, not left out',
-  (cell.match(/colspan="(\d+)"/g) || []).map(m => +m.match(/\d+/)[0])
-    .reduce((a, b) => a + b, 0) === 6, cell);
-check('the filler draws nothing of its own',
-  /<td class="desk-cell desk-rest" colspan="4"><\/td>/.test(cell), cell.slice(-60));
+check('the bar sits in a cell six columns wide, like the day above it',
+  /colspan="6"/.test(cell), cell.slice(0, 80));
 check('and carries the rule between people, so the column is not broken',
   /class="desk-cell emp-block-start"/.test(cell), null);
 /* The track is the day. It ran a quarter past it once, with a mark where a
@@ -184,15 +184,8 @@ const row = ctx.deskBarRow(emps, by);
 /* Only the people with a figure are on the line. Everybody else's day covers
    both lines instead, so a day from home or a day on leave is one block of
    colour and not a block with an empty strip under it. */
-/* Two cells each now - the bar and the filler behind the numbers - so the
-   count is per person, not per cell. */
 check('only the people with a figure get a cell on the line',
-  (row.match(/<td class="desk-cell emp-block-start" colspan="2"/g) || []).length === 2,
-  row);
-/* The whole line still measures the same as the day above it. */
-check('and the line covers exactly six columns for each of them',
-  (row.match(/colspan="(\d+)"/g) || []).map(m => +m.match(/\d+/)[0])
-    .reduce((a, b) => a + b, 0) === 12, row.slice(0, 80));
+  (row.match(/<td /g) || []).length === 2, row);
 check('and the day of anybody without one covers both lines',
   /cells = cells\.split\(RS\)\.join\(deskBars \? ' rowspan="2"' : ''\);/.test(flat), null);
 check('which is written as a marker, since a day with no line may span nothing',

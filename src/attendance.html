@@ -2302,7 +2302,7 @@ tr.desk-row td{padding:1px 3px 3px;border-top:0;vertical-align:middle;}
    cells that cover both lines keep their bottom edge - that one is the end of
    the day rather than a line through the middle of it. */
 #attTable tr.has-desk td:not([rowspan]){ border-bottom-color:transparent; }
-.desk-bar{position:relative;display:block;height:5px;border-radius:2px;background:#C3CEDE;overflow:hidden;}
+.desk-bar{position:relative;display:block;height:3px;border-radius:1px;background:#C3CEDE;overflow:hidden;}
 .desk-bar i{display:block;height:100%;min-width:2px;}
 .desk-bar.hi i{background:#2F6FD0;}
 /* Past the whole of it, and not a thing to answer for. */
@@ -3566,7 +3566,7 @@ table.dash-table tr:hover td{background:#F7F9FC;}
    a long bar and a short one read as different objects of different weights
    rather than as two readings of the same measure. The track is visible now,
    the corners are barely turned, and a small reading is still a bar. */
-.dt-use-bar{ display:inline-block; width:46px; height:5px; border-radius:2px;
+.dt-use-bar{ display:inline-block; width:46px; height:3px; border-radius:1px;
   background:#C3CEDE; overflow:hidden; vertical-align:middle; }
 /* Square ends, and the corners turned by the track clipping them rather than
    by the fill itself. A rounded fill on a seven-pixel bar is mostly cap at low
@@ -10037,21 +10037,9 @@ function buildExcelBackup(){
     var inner = '<span class="desk-bar ' + deskBand(share.pct)
       + (share.spans ? ' span' : '') + '">'
       + '<i style="width:' + fill.toFixed(1) + '%;"></i></span>';
-    /* The bar measures the day against the shift, which is what IN and OUT
-       say; the four columns after them are durations and a count of trips,
-       and the bar has nothing to do with any of them. Run across all six it
-       ended under TRIPS OUT, where the cell above holds only a dash - so the
-       last stretch of it, framed by that dash and the column rule, read as a
-       small stray bar of its own rather than the end of a long one.
-
-       The four columns it gives up still need covering, or the row comes out
-       narrower than the day row above it and every bar after this one slides
-       along to fill the gap. So they are covered by an empty cell, and not by
-       simply leaving them out. */
-    return '<td class="' + cls + '" colspan="2" title="' + said + '">'
+    return '<td class="' + cls + '" colspan="6" title="' + said + '">'
       + wrap(inner, said + ' \u00b7 ' + opens)
-      + '</td>'
-      + '<td class="desk-cell desk-rest" colspan="4"></td>';
+      + '</td>';
   }
   /* What a week came to at the computer, against what the record credits for
      the same days.
