@@ -2302,7 +2302,7 @@ tr.desk-row td{padding:1px 3px 3px;border-top:0;vertical-align:middle;}
    cells that cover both lines keep their bottom edge - that one is the end of
    the day rather than a line through the middle of it. */
 #attTable tr.has-desk td:not([rowspan]){ border-bottom-color:transparent; }
-.desk-bar{position:relative;display:block;height:3px;border-radius:1px;background:#C3CEDE;overflow:hidden;}
+.desk-bar{position:relative;display:block;height:var(--desk-bar-h,3px);border-radius:1px;background:#C3CEDE;overflow:hidden;}
 .desk-bar i{display:block;height:100%;min-width:2px;}
 .desk-bar.hi i{background:#2F6FD0;}
 /* Past the whole of it, and not a thing to answer for. */
@@ -3566,7 +3566,7 @@ table.dash-table tr:hover td{background:#F7F9FC;}
    a long bar and a short one read as different objects of different weights
    rather than as two readings of the same measure. The track is visible now,
    the corners are barely turned, and a small reading is still a bar. */
-.dt-use-bar{ display:inline-block; width:46px; height:3px; border-radius:1px;
+.dt-use-bar{ display:inline-block; width:46px; height:var(--desk-bar-h,3px); border-radius:1px;
   background:#C3CEDE; overflow:hidden; vertical-align:middle; }
 /* Square ends, and the corners turned by the track clipping them rather than
    by the fill itself. A rounded fill on a seven-pixel bar is mostly cap at low
@@ -20846,6 +20846,34 @@ function buildExcelBackup(){
     grid.style.maxHeight = Math.max(240, avail) + 'px';
   }
   window.addEventListener('resize', sizeGridToViewport);
+
+  /* Three pixels of bar is not three pixels on the screen.
+
+     At 80% zoom a 3px bar is 2.4 device pixels. The browser paints it by
+     snapping its top and bottom edges to whole device pixels, and 2.4 snaps
+     to either 2 or 3 depending on where the bar happens to start - so two
+     bars of identical declared height came out visibly different weights,
+     one faint and one solid, down the same column.
+
+     Where they start cannot be fixed from here: a row is 19.8 CSS pixels
+     tall and the fractions pile up down the sheet, which is why there were
+     nine different starting offsets and not two. But the snapping only
+     varies when the HEIGHT lands between device pixels. Make the height a
+     whole number of them and round(y + h) - round(y) is h for every y, so
+     every bar is the same weight wherever it falls.
+
+     Hence the measurement: ask for 3 pixels, take the nearest whole number
+     of device pixels, and hand back whatever CSS length that is - 2.5px at
+     80%, 3px at 100%, 3px again at 2x. Re-measured on resize, which is what
+     a zoom change fires. */
+  var DESK_BAR_PX = 3;
+  function deskBarThickness(){
+    var dpr = window.devicePixelRatio || 1;
+    var px = Math.max(1, Math.round(DESK_BAR_PX * dpr)) / dpr;
+    document.documentElement.style.setProperty('--desk-bar-h', px + 'px');
+  }
+  deskBarThickness();
+  window.addEventListener('resize', deskBarThickness);
 
   /* ---- drag to scroll ----
      Hold the left mouse button anywhere on a wide table and move: it scrolls

@@ -138,17 +138,38 @@ check('a day exactly matched is not "past" it', ctx.deskBand(100) === 'hi', null
     (APP.match(new RegExp(c.replace('#', '#'), 'g')) || []).length >= 2, null);
 });
 /* The height itself is a judgement and may change; that the two agree is
-   not. One bar drawn two thicknesses in two places is two bars to read. */
-const barH = (re => { const m = re.exec(APP); return m && m[1]; });
-const hGrid = barH(/\.desk-bar\{[^}]*height:\s*(\d+)px/);
-const hPage = barH(/\.dt-use-bar\{[^}]*height:\s*(\d+)px/);
+   not. One bar drawn two thicknesses in two places is two bars to read, so
+   both take it from the same measured value rather than each naming one. */
+const varOf = (re => { const m = re.exec(APP); return m && m[1]; });
+const vGrid = varOf(/\.desk-bar\{[^}]*height:\s*var\(--desk-bar-h,\s*(\d+)px\)/);
+const vPage = varOf(/\.dt-use-bar\{[^}]*height:\s*var\(--desk-bar-h,\s*(\d+)px\)/);
 check('and the bar is the same height as that page’s',
-  !!hGrid && hGrid === hPage, hGrid + ' vs ' + hPage);
-/* A whole number of pixels, or the browser paints a row of half-lit edge
-   at top and bottom and the bar reads thicker and softer than it is. */
-check('and it is a whole number of pixels tall',
-  /\.desk-bar\{[^}]*height:\s*\d+px/.test(APP)
-  && !/\.desk-bar\{[^}]*height:\s*[\d.]*\.\d+px/.test(APP), hGrid);
+  !!vGrid && vGrid === vPage, vGrid + ' vs ' + vPage);
+/* The fallback is what shows if the measurement never runs, so it has to be
+   a sane whole number on its own. */
+check('and the height it falls back on is a whole number of pixels',
+  !!vGrid && String(+vGrid) === vGrid && +vGrid > 0, vGrid);
+
+/* The measurement is the whole point, so test the arithmetic, not the text.
+
+   A bar whose height is a whole number of DEVICE pixels snaps to the same
+   weight wherever it starts, because round(y + h) - round(y) is h for every
+   y when h is a whole number. One that is not snaps to one of two weights
+   depending on where it falls, which is how bars of identical declared
+   height came out visibly different down a column. */
+check('the measured height is a whole number of device pixels at any zoom',
+  [0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4].every(dpr => {
+    const px = Math.max(1, Math.round(3 * dpr)) / dpr;
+    return Math.abs(px * dpr - Math.round(px * dpr)) < 1e-9 && px * dpr >= 1;
+  }), null);
+/* and the page works it out that way, so the sum above is not testing a
+   formula the grid has stopped using */
+check('and that is how the grid works it out',
+  /var px = Math\.max\(1, Math\.round\(DESK_BAR_PX \* dpr\)\) \/ dpr;/.test(APP)
+  && /setProperty\('--desk-bar-h', px \+ 'px'\)/.test(APP), null);
+/* A zoom change is a resize, and the bar is wrong until it is measured again. */
+check('and measures again when the zoom changes',
+  /window\.addEventListener\('resize', deskBarThickness\);/.test(APP), null);
 
 /* ---- the cell ---- */
 const cell = ctx.deskBarCell(share, true);
