@@ -3480,6 +3480,23 @@ function minsClock(m) {
   const t = Math.abs(Math.round(+m || 0));
   return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
 }
+/* How long the day ran from the first punch to the last.
+
+   Not the same figure as deskDaySaid below, which reports rec.dur - the
+   time actually inside. The difference between them is the time spent
+   out, and the mail was printing only the second of the three.
+
+   The rule is the grid's own, so the two agree: out minus in, and a day
+   that ends before it starts has crossed a midnight and gets the day
+   added. The grid wraps on a negative difference rather than on the shift
+   being an overnight one, and a figure that disagreed with the column it
+   is named after would be worse than no figure at all. */
+function deskSpanSaid(rec) {
+  if (!(rec && rec['in'] && rec.out && rec.out !== '-')) return '';
+  let mins = deskClockMin(rec.out) - deskClockMin(rec['in']);
+  if (mins < 0) mins += 24 * 60;
+  return mins > 0 ? minsClock(mins) : '';
+}
 /* How long a day lasted, where the record does not say.
 
    A day read off the punch file carries its own duration, which is the time
@@ -3563,6 +3580,7 @@ async function deskYesterday(orgId, day, names) {
     return { name: shown[n] || n, emp: n, shift: deskShiftSaid(sh),
              'in': rec['in'] || '', out: (rec.out && rec.out !== '-') ? rec.out : '',
              dur: deskDaySaid(rec, deskShiftOf(c, n, on).overnight),
+             tot: deskSpanSaid(rec),
              away: ov && ov.cat === 'LEAVE' ? 'Leave'
                  : ov && ov.cat === 'WFH' ? 'From home'
                  : ov && ov.cat === 'VISIT' ? 'Visit' : '',

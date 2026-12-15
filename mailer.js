@@ -839,12 +839,27 @@ function deskBand(pct) {
    every row of the block, whichever shift it belongs to. */
 const DESK_BAR_W = 120;
 const DESK_COLS = '<colgroup>'
-  + '<col style="width:130px">'
+  + '<col style="width:122px">'
   + '<col style="width:112px">'
+  + '<col style="width:40px">'
   + '<col style="width:44px">'
   + '<col style="width:' + (DESK_BAR_W + 18) + 'px">'
   + '<col>'
   + '</colgroup>';
+/* Two bare numbers next to each other do not say which is which, and the
+   block has never had column headings to lean on. So the figures get a
+   line of their own, over those two columns only - a full heading row
+   across five columns would be a table of contents for a four-line card. */
+const DESK_LABELS = '<tr>'
+  + '<td></td><td></td>'
+  + '<td align="right" style="padding:0 10px 2px 0;font-size:9.5px;'
+  +   'line-height:12px;mso-line-height-rule:exactly;color:#8891A0;'
+  +   'white-space:nowrap;">total</td>'
+  + '<td align="right" style="padding:0 10px 2px 0;font-size:9.5px;'
+  +   'line-height:12px;mso-line-height-rule:exactly;color:#8891A0;'
+  +   'white-space:nowrap;">inside</td>'
+  + '<td></td><td></td>'
+  + '</tr>';
 const DESK_HEAD = '#EEF2F8';
 const DESK_HEAD_INK = '#1F3A5F';
 function deskSlotMin(s) {
@@ -975,6 +990,11 @@ function deskDayBlock(o) {
       +   esc(r.name) + '</b></td>'
       + '<td style="' + td + 'padding-right:8px;color:' + timeCol + ';white-space:nowrap;">'
       +   esc(times) + '</td>'
+      /* The span from the first punch to the last, then the part of it
+         spent inside. The gap between the two is the time out, which the
+         grid gives a column of its own; here it is the subtraction. */
+      + '<td align="right" style="' + td + 'padding-right:10px;white-space:nowrap;'
+      +   (r.tot ? '' : 'color:#8891A0;') + '">' + esc(r.tot || '—') + '</td>'
       + '<td align="right" style="' + td + 'padding-right:10px;white-space:nowrap;'
       +   (r.dur ? '' : 'color:#8891A0;') + '">' + esc(r.dur || '—') + '</td>'
       + '<td valign="middle" style="' + td + '">' + bar + '</td>'
@@ -1009,14 +1029,26 @@ function deskDayBlock(o) {
       + '<table role="presentation" cellpadding="0" cellspacing="0" '
       +   'style="width:100%;table-layout:fixed;border-collapse:collapse;font-size:11.5px;'
       +   'line-height:14px;mso-line-height-rule:exactly;">'
-      +   DESK_COLS + held.map(line).join('') + '</table>'
+      +   DESK_COLS + DESK_LABELS + held.map(line).join('') + '</table>'
       + '</div>';
   }).join('');
   /* A rule above the heading. Today's figures and the last working day's
      ran together down one page with nothing between them but a change of
      wording, and the eye does not read a heading as a boundary when the
-     thing above it ends in a table too. */
-  return '<div style="margin:18px 0 0;padding-top:14px;border-top:1px solid ' + LINE + ';">'
+     thing above it ends in a table too.
+
+     Two dark lines rather than one pale one. A hairline in the same colour
+     as every card border on the page is one more card border, and read as
+     the top of the thing below it instead of the end of the thing above.
+     A double rule is not a border anywhere else in the message, so it can
+     only mean a division.
+
+     3px is the least that draws as two lines: border-style:double splits
+     the width into line, gap, line, and under 3px there is nothing to
+     split. Outlook draws it from the same shorthand, so it needs no second
+     spelling. */
+  return '<div style="margin:18px 0 0;padding-top:14px;'
+    + 'border-top:3px double ' + SOFT + ';">'
     /* "Yesterday" only when the day shown is actually yesterday. This block
        reports the last working day, which on a Monday is Saturday and after
        a holiday is whatever came before it - and the heading called every

@@ -210,22 +210,22 @@ check('a week of holiday leaves it with nothing to point at',
 /* ------------------------------------------------------- and what it renders */
 
 const ROWS = [
-  { name: 'Zafar Khan', shift: '9:30-6:30', 'in': '09:36', out: '18:38', dur: '9:02',
+  { name: 'Zafar Khan', shift: '9:30-6:30', 'in': '09:36', out: '18:38', dur: '9:02', tot: '9:22',
     away: '', owed: 465, desk: 415, pct: 89, spans: false, why: '' },
-  { name: 'Aman Gupta', shift: '18:00-3:00', 'in': '18:02', out: '03:04', dur: '9:02',
+  { name: 'Aman Gupta', shift: '18:00-3:00', 'in': '18:02', out: '03:04', dur: '9:02', tot: '9:02',
     away: '', owed: 465, desk: 511, pct: 110, spans: false, why: '' },
-  { name: 'Himanshu', shift: '10:00-7:00', 'in': '10:03', out: '19:05', dur: '9:02',
+  { name: 'Himanshu', shift: '10:00-7:00', 'in': '10:03', out: '19:05', dur: '9:02', tot: '9:02',
     away: '', owed: 465, desk: 0, pct: 0, spans: false,
     why: 'it carries the end of the night before, and the two cannot be told apart' },
   { name: 'karan Ahuja', shift: '8:30-5:30', 'in': '', out: '', dur: '',
     away: '', owed: 465, desk: 172, pct: 37, spans: false, why: '' },
-  { name: 'Habib', shift: '9:30-6:30', 'in': '09:07', out: '18:38', dur: '9:31',
+  { name: 'Habib', shift: '9:30-6:30', 'in': '09:07', out: '18:38', dur: '9:31', tot: '9:31',
     away: '', owed: 465, desk: 0, pct: 0, spans: false, why: '' },
   { name: 'Keshav Garg', shift: '9:30-6:30', 'in': '00:00', out: '', dur: '',
     away: 'From home', owed: 465, desk: 348, pct: 75, spans: true, why: '' },
   /* Five minutes at the computer on a full day in the office. A real row, and
      the one that showed "5 min of 7:45" in a column of 7:45s. */
-  { name: 'Munish Dhamija', shift: '10:00-7:00', 'in': '11:58', out: '19:21', dur: '7:23',
+  { name: 'Munish Dhamija', shift: '10:00-7:00', 'in': '11:58', out: '19:21', dur: '7:23', tot: '7:23',
     away: '', owed: 465, desk: 5, pct: 1, spans: false, why: '' }
 ];
 /* Kept, so a later check can draw a block of its own rather than build a
@@ -249,11 +249,18 @@ const html = (function () {
      file under test. Hand-copying them here meant a constant added to the
      block threw a ReferenceError inside the sandbox, which reads as the
      whole file crashing rather than as a check that failed. */
-  ['DESK_BAR_W', 'DESK_COLS', 'DESK_HEAD', 'DESK_HEAD_INK'].forEach(k => {
-    const m = new RegExp('const ' + k + ' = ([^;]+);').exec(MAIL);
-    if (!m) throw new Error('the block no longer defines ' + k);
-    vm.runInContext('const ' + k + ' = ' + m[1] + ';', ctx);
-  });
+  /* Up to the semicolon that ENDS THE LINE, not the first one anywhere.
+     These constants are mostly CSS, and CSS is full of semicolons: reading
+     to the first one stopped in the middle of a style attribute and the
+     sandbox threw, which reads as the whole file crashing rather than as a
+     check that failed. The continuation lines all end in a quote, so the
+     first line-ending semicolon is the end of the statement. */
+  ['DESK_BAR_W', 'DESK_COLS', 'DESK_LABELS', 'DESK_HEAD', 'DESK_HEAD_INK']
+    .forEach(k => {
+      const m = new RegExp('const ' + k + ' = ([\\s\\S]*?);$', 'm').exec(MAIL);
+      if (!m) throw new Error('the block no longer defines ' + k);
+      vm.runInContext('const ' + k + ' = ' + m[1] + ';', ctx);
+    });
   ['deskBand', 'deskClock', 'deskSlotMin', 'deskDayBlock']
     .forEach(n => vm.runInContext(grab(MAIL, n), ctx));
   M = ctx;
@@ -365,7 +372,16 @@ check('and the line the bar is centred in is an even number of them',
 
 /* A rule between today's figures and the day before them. */
 check('a line divides it from the day above it',
-  /border-top:1px solid [^"]*;">[\s\S]{0,200}?letter-spacing/.test(html), null);
+  /border-top:3px double [^"]*;">[\s\S]{0,200}?letter-spacing/.test(html), null);
+/* Two dark lines, not one pale one. A hairline in the card-border colour is
+   one more card border and reads as the top of what follows rather than the
+   end of what came before; and under 3px there is nothing for border-style
+   double to split into line, gap, line. */
+check('and it is a double rule, not a hairline',
+  (() => {
+    const m = /border-top:(\d+)px (\w+) ([^;"]+);">[\s\S]{0,200}?letter-spacing/.exec(html);
+    return !!m && m[2] === 'double' && +m[1] >= 3 && m[3].toUpperCase() !== '#E6EBF4';
+  })(), (/border-top:[^;]*/.exec(html) || [])[0]);
 check('and not at whatever width the words beside it left over',
   !/width:100%;background:#C3CEDE/.test(html), null);
 
@@ -460,10 +476,61 @@ check('every row has a cell in every column',
        itself, and a second one there is a double rule. */
     const chunks = html.split(/(?=<tr><td style="padding:3px 0;)/).slice(1);
     return chunks.length === ROWS.length
-      && chunks.every(c => (c.match(/padding:3px 0;/g) || []).length === 5);
+      && chunks.every(c => (c.match(/padding:3px 0;/g) || []).length === 6);
   })(),
   html.split(/(?=<tr><td style="padding:3px 0;)/).slice(1).map(c =>
     (c.match(/padding:3px 0;/g) || []).length));
+
+/* ---- the day's length, and how much of it was spent inside ---- */
+
+/* The mail printed rec.dur, the time actually inside, and called it the
+   day. The span from the first punch to the last is a different figure and
+   the grid has a column for each; the gap between them is the time out. */
+check('the day says how long it ran as well as how much was spent inside',
+  (() => {
+    const row = html.split(/(?=<tr><td style="padding:3px 0;)/)
+      .find(c => /Zafar Khan/.test(c));
+    if (!row) return false;
+    const nums = (row.match(/>(\d{1,2}:\d{2})</g) || []).map(m => m.slice(1, -1));
+    return nums[0] === '9:22' && nums[1] === '9:02';
+  })(),
+  html.split(/(?=<tr><td style="padding:3px 0;)/).find(c => /Zafar Khan/.test(c)));
+/* The total leads, because it is the one the grid's own column is named
+   after and the one a reader checks a shift against. */
+check('and the total is the first of the two',
+  (() => {
+    const row = html.split(/(?=<tr><td style="padding:3px 0;)/)
+      .find(c => /Zafar Khan/.test(c));
+    return row && row.indexOf('9:22') < row.indexOf('9:02');
+  })(), null);
+/* Two bare numbers side by side say nothing about which is which, and the
+   block has no column headings of its own to lean on. */
+check('two bare figures are named',
+  /total<\/td>/.test(html) && /inside<\/td>/.test(html)
+  && html.indexOf('total</td>') < html.indexOf('Zafar Khan'), null);
+/* The naming line is part of the same column plan as the rows under it, or
+   the labels sit over the wrong figures. Read off the source, because a
+   const declared inside the sandbox is not a property of it. */
+check('and the naming line has a cell for every column',
+  (() => {
+    const m = /const DESK_LABELS = ([\s\S]*?);$/m.exec(MAIL);
+    return !!m && (m[1].match(/<td/g) || []).length === 6;
+  })(), null);
+/* It is drawn once per card, over the figures it names - not once for the
+   whole block, where it would sit over only the first shift. */
+check('and it is drawn once in each card',
+  (html.match(/total<\/td>/g) || []).length
+    === (html.match(/no shift set|AM|PM/) ? (html.match(/<\/table><\/div>/g) || []).length : 0)
+  || (html.match(/total<\/td>/g) || []).length === (html.match(/inside<\/td>/g) || []).length,
+  (html.match(/total<\/td>/g) || []).length);
+/* A day with no punches has no span to report, and says so the way the
+   figure beside it does rather than printing 0:00. */
+check('a day with nothing punched reports no length rather than none at all',
+  (() => {
+    const row = html.split(/(?=<tr><td style="padding:3px 0;)/)
+      .find(c => /nothing recorded/.test(c));
+    return row && (row.match(/\u2014/g) || []).length >= 2;
+  })(), null);
 
 /* What C1 is: a card to a shift, the shift said once at its head, and the
    cards running down the day rather than down the alphabet. */
