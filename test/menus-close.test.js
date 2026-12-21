@@ -82,5 +82,45 @@ check('a form in the middle of being filled in is left alone',
 check('nor is anything removed from the page by hand',
   !/\.remove\(\)/.test(fn), null);
 
+/* ---- and a menu that is open takes its own room ---- */
+
+/* A panel used to lie over the sheet: Order and the people filter covered the
+   Date column, the running TOTAL and the first week of the month. The Legend
+   never did, because #legendRow expands in the flow. These checks are that
+   every other panel now does the same. */
+check('the toolbar keeps room for whatever is open',
+  /function dropdownRoom\(\)/.test(APP)
+  && /bar\.style\.marginBottom = room;/.test(APP), null);
+
+/* The room has to come back, or the gap outlives the menu. A panel is closed
+   from six places, so this is driven off the class and not off a button. */
+check('and gives it back when nothing is open',
+  (() => {
+    const m = /function dropdownRoom\(\)\{[\s\S]*?\n  \}/.exec(APP);
+    if (!m) return false;
+    const fn = m[0];
+    return /var room = '';/.test(fn)
+      && /querySelector\('\.month-dropdown\.open'\)/.test(fn);
+  })(), null);
+
+/* Watched on the class, because the six closers have nothing else in common. */
+check('and it is watched on the class, not on each button',
+  /new MutationObserver\(dropdownRoom\)/.test(APP)
+  && /attributeFilter:\s*\['class'\]/.test(APP), null);
+
+/* The grid is sized from its own top, so it has to be told. */
+check('and the grid is measured again after the room changes',
+  /bar\.style\.marginBottom = room;\s*\r?\n\s*sizeGridToViewport\(\);/.test(APP), null);
+
+/* A ceiling, or a long list pushes the sheet off the bottom of the window -
+   a worse way of hiding it than lying over it was. */
+check('a panel cannot grow taller than the window it borrows from',
+  /\.month-dropdown\{ max-height:min\([^)]*vh[^)]*\); overflow:auto; \}/.test(APP), null);
+
+/* The still picture is taken from inside the Share menu, so the toolbar always
+   has the gap set at that moment. */
+check('the screenshot does not inherit the gap',
+  /toolbarClone\.style\.marginBottom = '';/.test(APP), null);
+
 console.log(results.every(Boolean) ? '\nALL PASS (' + results.length + ')' : '\nSOME FAILED');
 process.exitCode = results.every(Boolean) ? 0 : 1;
