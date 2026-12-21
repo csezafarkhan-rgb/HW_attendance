@@ -1137,9 +1137,6 @@ body{
   color:var(--ink);
 }
 .month-dropdown.open{display:block;}
-/* The ceiling a panel is held to is set in place(), inline and per window,
-   not here: a rule in the stylesheet loses to the inline height that place()
-   writes, so a second one here would only look like it was working. */
 .month-dropdown .mrow{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;cursor:pointer;font-size:12.5px;}
 .month-dropdown .mrow:hover{background:var(--bg);}
 .month-dropdown .mrow input{accent-color:var(--ink);}
@@ -15640,11 +15637,6 @@ function buildExcelBackup(){
       // interactive — drop them from the static image instead of showing an
       // empty/broken control.
       Array.prototype.forEach.call(toolbarClone.querySelectorAll('.month-dropdown, input[type="file"]'), function(el){ el.remove(); });
-      /* The room kept for an open panel goes with them. The screenshot is
-         taken FROM a panel - the button is inside the Share menu - so the
-         toolbar always has that gap set when we get here, and a clone that
-         kept it would put a band of empty paper above the sheet. */
-      toolbarClone.style.marginBottom = '';
       wrap.appendChild(toolbarClone);
 
       var lhClone = letterhead.cloneNode(true);
@@ -20871,57 +20863,6 @@ function buildExcelBackup(){
   }
   window.addEventListener('resize', sizeGridToViewport);
 
-  /* Room for whatever the toolbar has open.
-
-     A panel used to lie over the sheet: opening Order or the people filter
-     covered the Date column, the running TOTAL and the first week of the
-     month - 21 cells of it. The TOTAL was the one that mattered, because it
-     changes as you tick people (1177:26 to 1040:45 on one name), so the
-     control was hiding its own answer.
-
-     The Legend never had the problem: #legendRow sits after the toolbar and
-     expands in the flow, so the grid moves down. This gives every other
-     panel the same manners without moving it away from the button that
-     opened it - a panel that jumps elsewhere is one you have to go looking
-     for. It still hangs where it did; the grid is pushed below it.
-
-     Driven off the class rather than off each button, because a panel is
-     closed from six places - a click outside, Escape, another button, and
-     three handlers that shut everything - and a reserve released by only
-     one of them is a gap left behind on the page. */
-  function dropdownRoom(){
-    var bar = document.querySelector('.toolbar');
-    if(!bar) return;
-    var open = document.querySelector('.month-dropdown.open');
-    var room = '';
-    if(open){
-      var h = open.getBoundingClientRect().height;
-      /* The panel is placed six pixels under the toolbar, so the gap owes it
-         those back, and a little under it to sit clear of the sheet. */
-      if(h > 0) room = Math.round(h + 12) + 'px';
-    }
-    if(bar.style.marginBottom !== room){
-      bar.style.marginBottom = room;
-      sizeGridToViewport();
-    }
-  }
-  (function watchDropdownRoom(){
-    var panels = document.querySelectorAll('.month-dropdown');
-    if(!panels.length) return;
-    var mo = new MutationObserver(dropdownRoom);
-    Array.prototype.forEach.call(panels, function(dd){
-      mo.observe(dd, { attributes:true, attributeFilter:['class'] });
-    });
-    /* A panel that grows while it is open - Settings unfolding inside the
-       Share menu, a month list redrawn - has to be measured again, or the
-       grid sits under the part that was not there a moment ago. */
-    if(window.ResizeObserver){
-      var ro = new ResizeObserver(dropdownRoom);
-      Array.prototype.forEach.call(panels, function(dd){ ro.observe(dd); });
-    }
-    window.addEventListener('resize', dropdownRoom);
-  })();
-
   /* Three pixels of bar is not three pixels on the screen.
 
      At 80% zoom a 3px bar is 2.4 device pixels. The browser paints it by
@@ -26039,21 +25980,8 @@ function buildExcelBackup(){
     if(!btn) return;
     var b = btn.getBoundingClientRect();
     dd.style.top = (b.bottom + 6) + 'px';
-    /* Never let a tall panel run off the bottom.
-
-       And no longer all the way to it. A panel used to lie over the sheet, so
-       the room below the button was free: it cost the grid nothing to take
-       it. Now the grid is pushed down by whatever is open, so every pixel the
-       panel takes is a pixel the record loses - and the Share menu, at 937 of
-       them, left the grid on its 240px floor with its top at 1010 on a 1082
-       window. Open the menu and the record was gone off the bottom, which is
-       the thing the overlay was doing, done more thoroughly.
-
-       So the sheet keeps a band of its own: its header and a few rows, enough
-       to see what the menu is doing to it. A share of the window rather than
-       a flat figure, because 300px of a 600px laptop is half the screen. */
-    var keep = Math.min(300, Math.round(window.innerHeight * 0.3));
-    var room = Math.max(120, window.innerHeight - b.bottom - 18 - keep);
+    /* Never let a tall panel run off the bottom. */
+    var room = Math.max(120, window.innerHeight - b.bottom - 18);
     /* A size the person set themselves beats the one worked out here, but
        only as far as the screen allows: a panel dragged tall on a big monitor
        must not open below the bottom of a small one. */
