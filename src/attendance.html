@@ -1137,10 +1137,9 @@ body{
   color:var(--ink);
 }
 .month-dropdown.open{display:block;}
-/* Capped, because the room a panel takes is taken out of the grid's. Without
-   a ceiling a list of thirty people would push the sheet off the bottom of
-   the window, which is a worse way of hiding it than lying over it. */
-.month-dropdown{ max-height:min(62vh, 560px); overflow:auto; }
+/* The ceiling a panel is held to is set in place(), inline and per window,
+   not here: a rule in the stylesheet loses to the inline height that place()
+   writes, so a second one here would only look like it was working. */
 .month-dropdown .mrow{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;cursor:pointer;font-size:12.5px;}
 .month-dropdown .mrow:hover{background:var(--bg);}
 .month-dropdown .mrow input{accent-color:var(--ink);}
@@ -26040,8 +26039,21 @@ function buildExcelBackup(){
     if(!btn) return;
     var b = btn.getBoundingClientRect();
     dd.style.top = (b.bottom + 6) + 'px';
-    /* Never let a tall panel run off the bottom. */
-    var room = Math.max(120, window.innerHeight - b.bottom - 18);
+    /* Never let a tall panel run off the bottom.
+
+       And no longer all the way to it. A panel used to lie over the sheet, so
+       the room below the button was free: it cost the grid nothing to take
+       it. Now the grid is pushed down by whatever is open, so every pixel the
+       panel takes is a pixel the record loses - and the Share menu, at 937 of
+       them, left the grid on its 240px floor with its top at 1010 on a 1082
+       window. Open the menu and the record was gone off the bottom, which is
+       the thing the overlay was doing, done more thoroughly.
+
+       So the sheet keeps a band of its own: its header and a few rows, enough
+       to see what the menu is doing to it. A share of the window rather than
+       a flat figure, because 300px of a 600px laptop is half the screen. */
+    var keep = Math.min(300, Math.round(window.innerHeight * 0.3));
+    var room = Math.max(120, window.innerHeight - b.bottom - 18 - keep);
     /* A size the person set themselves beats the one worked out here, but
        only as far as the screen allows: a panel dragged tall on a big monitor
        must not open below the bottom of a small one. */

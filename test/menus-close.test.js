@@ -113,9 +113,15 @@ check('and the grid is measured again after the room changes',
   /bar\.style\.marginBottom = room;\s*\r?\n\s*sizeGridToViewport\(\);/.test(APP), null);
 
 /* A ceiling, or a long list pushes the sheet off the bottom of the window -
-   a worse way of hiding it than lying over it was. */
-check('a panel cannot grow taller than the window it borrows from',
-  /\.month-dropdown\{ max-height:min\([^)]*vh[^)]*\); overflow:auto; \}/.test(APP), null);
+   a worse way of hiding it than lying over it was. The Share menu is 937px
+   tall and left the grid on its 240px floor before this. Held in place(),
+   inline: a stylesheet rule loses to the height place() writes. */
+check('a panel leaves the grid a band of its own',
+  /var keep = Math\.min\(300, Math\.round\(window\.innerHeight \* 0\.3\)\);/.test(APP)
+  && /var room = Math\.max\(120, window\.innerHeight - b\.bottom - 18 - keep\);/.test(APP), null);
+/* And the ceiling is not also claimed in CSS, where it would not win. */
+check('and the ceiling is not claimed twice',
+  !/\.month-dropdown\{[^}]*max-height/.test(APP), null);
 
 /* The still picture is taken from inside the Share menu, so the toolbar always
    has the gap set at that moment. */
