@@ -1110,6 +1110,10 @@ body{
    pressed rather than rearranging the page underneath them. */
 .month-btn.has-new{background:#E3F6EC;border-color:#0A7A42;color:#0A7A42;}
 .month-picker{position:relative;z-index:200;}
+/* Wide enough for the two columns above. A column of names needs its own
+   width or the names wrap, and a wrapped name is worse to scan than a long
+   list was. */
+#empDropdown{ min-width:390px; }
 /*  A row needs about 740px: name, shift time, the Saturday arrangement and a
     joining date. At 700 it did not fit, and the squeeze landed on the shift
     time. Wider, so each person stays on one line - below 900px the rule further
@@ -1160,7 +1164,19 @@ body{
 .ord-sortbar{display:flex;gap:6px;padding:0 6px 8px;}
 .ord-sortbar button{flex:1;font-size:11px;font-weight:700;padding:6px;border-radius:6px;border:1px solid var(--line-dk);background:var(--bg);color:var(--ink);cursor:pointer;}
 .ord-sortbar button:hover{border-color:var(--ink);}
-.ord-list{max-height:340px;overflow-y:auto;padding:2px;}
+/* Two columns, so twelve names are six rows tall instead of twelve.
+
+   The panel had to get shorter - it covered the Date column, the running
+   TOTAL and the first week of the month - and the obvious way to shorten a
+   list is to scroll it. That trades one kind of hidden for another: the
+   sheet stops being covered and half the names go under the fold instead.
+   Set side by side they all stay on screen AND the panel halves. */
+.ord-list, .emp-list{ columns:2; column-gap:14px; padding:2px; }
+.ord-row, .emprow{ break-inside:avoid; -webkit-column-break-inside:avoid; }
+/* No ceiling on the list itself: the column layout is what makes it short,
+   and a max-height here would put the scrollbar straight back. place() still
+   holds the whole panel to what the window can take. */
+.ord-list{ max-height:none; overflow:visible; }
 .ord-row{display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:7px;background:var(--panel);border:1px solid var(--line);margin-bottom:5px;cursor:grab;user-select:none;}
 .ord-row:hover{border-color:var(--line-dk);}
 .ord-row.ord-dragging{opacity:0.4;}
@@ -4216,7 +4232,7 @@ body.is-view-only table.att td.att-cell{ cursor:default !important; }
   </div>
   <div class="month-picker">
     <button class="month-btn" id="orderBtn">Order ▾</button>
-    <div class="month-dropdown" id="orderDropdown" style="min-width:290px;"></div>
+    <div class="month-dropdown" id="orderDropdown" style="min-width:560px;"></div>
   </div>
   <div class="month-picker">
     <button class="month-btn" id="shiftBtn">Shifts ▾</button>
@@ -18522,7 +18538,10 @@ function buildExcelBackup(){
     });
   }
   function renderEmpDropdown(){
-    var html = '';
+    /* The rows go inside a list of their own: the columns are set on that,
+       so All and None stay a single row underneath rather than being dealt
+       into the second column with the names. */
+    var html = '<div class="emp-list">';
     EMPLOYEES.forEach(function(e){
       var checked = visibleEmpSet[e.name] ? 'checked' : '';
       /* The tick only hides someone from this screen, for whoever is looking.
@@ -18541,6 +18560,7 @@ function buildExcelBackup(){
                     : 'Remove ' + escAttr(e.name) + ', who has no attendance on file')+'">\u2715</button>'
             + '</div>';
     });
+    html += '</div>';
     html += '<div class="actions"><button type="button" data-act="all">All</button><button type="button" data-act="none">None</button></div>';
     empDropdown.innerHTML = html;
     Array.prototype.forEach.call(empDropdown.querySelectorAll('button[data-del]'), function(btn){

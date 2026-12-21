@@ -82,5 +82,32 @@ check('a form in the middle of being filled in is left alone',
 check('nor is anything removed from the page by hand',
   !/\.remove\(\)/.test(fn), null);
 
+/* ---- a shorter panel that still shows everybody ---- */
+
+/* The panel covered the Date column, the running TOTAL and the first week, so
+   it had to get shorter. Scrolling it would have traded one hidden thing for
+   another - the sheet uncovered, half the names under the fold. Two columns
+   halve the height and keep every name on screen. */
+check('the name lists run in two columns',
+  /\.ord-list, \.emp-list\{ columns:2;/.test(APP), null);
+check('and a row is never split down the middle of itself',
+  /\.ord-row, \.emprow\{ break-inside:avoid;/.test(APP), null);
+
+/* A ceiling on the list would put the scrollbar straight back, which is the
+   thing the columns are there to avoid. */
+check('and nothing is rolled away behind a scrollbar',
+  /\.ord-list\{ max-height:none; overflow:visible; \}/.test(APP), null);
+
+/* Columns need width, or the names wrap - and a wrapped name is worse to scan
+   than the long list was. */
+check('and both panels are wide enough for two columns',
+  /#empDropdown\{ min-width:390px; \}/.test(APP)
+  && /id="orderDropdown" style="min-width:560px;"/.test(APP), null);
+
+/* All and None belong under both columns, not dealt into the second one. */
+check('the people rows sit in a list of their own',
+  /var html = '<div class="emp-list">';/.test(APP)
+  && /html \+= '<\/div>';\s*\r?\n\s*html \+= '<div class="actions">/.test(APP), null);
+
 console.log(results.every(Boolean) ? '\nALL PASS (' + results.length + ')' : '\nSOME FAILED');
 process.exitCode = results.every(Boolean) ? 0 : 1;
