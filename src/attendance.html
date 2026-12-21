@@ -375,7 +375,20 @@ body{
   border-bottom:1px solid var(--line);
   position:sticky;
   top:0;
-  z-index:60;
+  /* Above the sheet's own frozen header, which is also stuck to the top.
+
+     This was 60, and so is th.date-col. A sticky box with a z-index makes a
+     stacking context, so the panel inside this one does not get to compete
+     on its own 200: the whole toolbar competes, at 60, against a header cell
+     at 60 - and on a tie the later element in the document wins. The table
+     comes after the toolbar, so the dark Date block was drawn over the open
+     panel and ate the first three names in its left-hand column.
+
+     120 because nothing in the page is between 60 and 200: the dropdowns at
+     200 and 210 are inside this context anyway, and every overlay that must
+     cover the toolbar - the preview, the day-off sheet, the toasts - is at
+     500 or beyond. */
+  z-index:120;
   overflow-x:auto;
   overflow-y:visible;
 }

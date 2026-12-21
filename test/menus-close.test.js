@@ -109,5 +109,29 @@ check('the people rows sit in a list of their own',
   /var html = '<div class="emp-list">';/.test(APP)
   && /html \+= '<\/div>';\s*\r?\n\s*html \+= '<div class="actions">/.test(APP), null);
 
+/* ---- and the panel is not eaten by the frozen header ---- */
+
+/* The toolbar is sticky with a z-index, so it is a stacking context: a panel
+   inside it never competes on its own 200, the whole toolbar competes. At 60
+   it tied with th.date-col, also 60, and a tie goes to the later element in
+   the document - the table - so the dark Date block was drawn over the open
+   panel and ate the first names in its left-hand column. */
+check('the toolbar outranks the frozen header it sits above',
+  (() => {
+    const bar = /\.toolbar\{[\s\S]*?\n\}/.exec(APP);
+    if (!bar) return false;
+    const z = /z-index:(\d+);/.exec(bar[0]);
+    const th = /th\.date-col\{ z-index:(\d+); \}/.exec(APP);
+    return !!z && !!th && +z[1] > +th[1];
+  })(), null);
+
+/* And still under everything built to cover it. */
+check('and still sits under the overlays that cover the page',
+  (() => {
+    const bar = /\.toolbar\{[\s\S]*?\n\}/.exec(APP);
+    const z = bar && /z-index:(\d+);/.exec(bar[0]);
+    return !!z && +z[1] < 500;
+  })(), null);
+
 console.log(results.every(Boolean) ? '\nALL PASS (' + results.length + ')' : '\nSOME FAILED');
 process.exitCode = results.every(Boolean) ? 0 : 1;
