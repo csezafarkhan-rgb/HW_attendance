@@ -1978,9 +1978,26 @@ function requestEmail(o) {
      and the one this comes with where it has not - the same bargain every
      other tab strikes. */
   const said = punch ? fillText(o.subjectText || '', say).trim() : '';
+  /* How many days, in the subject, because that is the number the decision
+     turns on and it was only inside the message: the line said which leave,
+     who, and two dates, and whoever read it in a list of mail had to count
+     between them before knowing whether this was an afternoon or a fortnight.
+
+     Last, after the dates, as one more fact separated the way the other three
+     are. It reads in the order the thing happened - what, who, when, how long
+     - and the line stays one kind of list rather than a list with a bracket
+     on the end of it.
+
+     dayCount is the card's own, so the subject and the card can never
+     disagree, and it stays quiet where a count would mislead: a half day
+     says how much it is in its own name, and a correction takes no day of
+     leave at all. The office's own wording on the correction tab wins over
+     the whole line, as it did before. */
+  const span = dayCount(r);
   return {
     subject: said || ((punch ? 'Punch correction' : kindName(r.leaveType)) + ' · ' + r.empName
-             + ' · ' + dateRange(r.dateFrom, r.dateTo)),
+             + ' · ' + dateRange(r.dateFrom, r.dateTo)
+             + (span ? ' · ' + span : '')),
     html: layout(o.orgName || 'Attendance',
       o.heading || 'A request is waiting for a decision', [
       intro ? ('<div style="margin:0 0 14px;font-size:13.5px;line-height:1.55;">'

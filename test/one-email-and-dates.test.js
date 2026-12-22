@@ -397,5 +397,71 @@ check('a disabled account sharing a name is not a clash',
 check('nor is a blank name, which is not a name at all',
   /if\(!k\) return;/.test(SHELL), null);
 
+/* ---- the subject says how long the leave is ---- */
+
+/* The number the decision turns on was only inside the message. The subject
+   line gave which leave, who, and two dates, so anyone reading it in a list of
+   mail had to count between them before knowing whether this was an afternoon
+   or a fortnight. */
+(function () {
+  const sub = (leaveType, empName, dateFrom, dateTo) => String(mailer.requestEmail({
+    orgName: 'AllyConnect Pvt. Ltd.', approver: 'Shivani',
+    req: { leaveType: leaveType, empName: empName, dateFrom: dateFrom, dateTo: dateTo }
+  }).subject || '');
+
+  check('a span of days is counted in the subject',
+    /\u00b7 3 days$/.test(sub('CL', 'Rahul Mishra', '2026-12-12', '2026-12-14')),
+    sub('CL', 'Rahul Mishra', '2026-12-12', '2026-12-14'));
+
+  /* Both ends count, so a single day is one and not nought. */
+  check('and one day is one day, not none',
+    /\u00b7 1 day$/.test(sub('CL', 'Aman Chandra', '2026-12-18', '2026-12-18')),
+    sub('CL', 'Aman Chandra', '2026-12-18', '2026-12-18'));
+
+  check('and ten days are ten',
+    /\u00b7 10 days$/.test(sub('Sick', 'Keshav Garg', '2026-12-20', '2026-12-29')),
+    sub('Sick', 'Keshav Garg', '2026-12-20', '2026-12-29'));
+
+  /* It goes last, after the dates it was counted from. */
+  check('the count comes after the dates, not before them',
+    /2026 \u00b7 3 days$/.test(sub('CL', 'Rahul Mishra', '2026-12-12', '2026-12-14')), null);
+
+  /* A half day says how much it is in its own name - "Half day - 1 day" would
+     say it twice, and say it wrong. */
+  check('a part day is not counted as a whole one',
+    !/day$|days$/.test(sub('HALF', 'Habib', '2026-12-23', '2026-12-23').replace(/^Half day/, ''))
+    && sub('HALF', 'Habib', '2026-12-23', '2026-12-23') === 'Half day \u00b7 Habib \u00b7 23 Dec\u2019 2026',
+    sub('HALF', 'Habib', '2026-12-23', '2026-12-23'));
+
+  check('and nor is a short leave',
+    sub('SHORT', 'Nitish Kumar', '2026-12-23', '2026-12-23')
+      === 'Short leave \u00b7 Nitish Kumar \u00b7 23 Dec\u2019 2026',
+    sub('SHORT', 'Nitish Kumar', '2026-12-23', '2026-12-23'));
+
+  /* A correction is about one day's clock, not a day being taken off. */
+  check('and a punch correction takes no day of leave',
+    sub('PUNCH', 'Munish Dhamija', '2026-12-21', '2026-12-21')
+      === 'Punch correction \u00b7 Munish Dhamija \u00b7 21 Dec\u2019 2026',
+    sub('PUNCH', 'Munish Dhamija', '2026-12-21', '2026-12-21'));
+
+  /* The office's own wording on the correction tab still wins the whole line. */
+  check('and the office keeps its own subject where it wrote one',
+    String(mailer.requestEmail({ orgName: 'x', subjectText: 'Clock fix for {name}',
+      req: { leaveType: 'PUNCH', empName: 'Munish Dhamija',
+             dateFrom: '2026-12-21', dateTo: '2026-12-21' } }).subject || '')
+      === 'Clock fix for Munish Dhamija', null);
+
+  /* The card under it prints the same count from the same function, so the two
+     can never drift apart. */
+  check('the subject and the card agree on the number',
+    (() => {
+      const out = mailer.requestEmail({ orgName: 'x', approver: 'S',
+        req: { leaveType: 'CL', empName: 'Rahul Mishra',
+               dateFrom: '2026-12-12', dateTo: '2026-12-14' } });
+      return /\u00b7 3 days$/.test(out.subject)
+        && /3 days/.test(String(out.html || ''));
+    })(), null);
+})();
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
