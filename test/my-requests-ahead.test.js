@@ -52,6 +52,10 @@ function run(month, requests) {
        list is written; it has nothing to say about what the list says. */
     'function wireBulkForms(){}',
     'var REQ_CANCELLABLE = ' + /var REQ_CANCELLABLE = (\[[^\]]*\])/.exec(APP)[1] + ';',
+    /* The real ones, so the list is counting days the way the page does
+       rather than the way a stub here guesses. */
+    grab('isPartDay'),
+    grab('reqDaysTail'),
     grab('canPrintDayForm'),
     grab('canCancelRequest'),
     grab('renderMyRequests'),
@@ -144,6 +148,43 @@ const mk = (id, from, to, status, who) => ({
   check('an empty list says so and offers the arrows',
     /Nothing in M2026-10/.test(html) && /arrows above the calendar/.test(html), html);
   check('with no heading over an empty page', !/Booked ahead/.test(html));
+}
+
+/* ---- how long it is, on the row itself ---- */
+
+/* The dates were on the row and the number was not, so anyone reading down the
+   list counted between them in their head - and 18 to 19 is easy where 20 to
+   29 is not. The email's subject says it now; this is the same fact where the
+   same person looks next. */
+{
+  const kind = (t, from, to) => run('2026-12', [Object.assign(
+    mk('x', from, to || from, 'pending'), { leaveType: t })]);
+
+  check('a two-day request says it is two days',
+    /\u00b7 2 days/.test(kind('CL', '2026-12-18', '2026-12-19')), null);
+
+  /* Both ends count. */
+  check('and a one-day request says one day, not none',
+    /\u00b7 1 day(?!s)/.test(kind('CL', '2026-12-23')), null);
+
+  check('and ten days are ten',
+    /\u00b7 10 days/.test(kind('Sick', '2026-12-20', '2026-12-29')), null);
+
+  /* A part day says how much it is in its own name; a count beside it would
+     say it twice and say it wrong. The same rule the email keeps. */
+  check('a part day is not counted as a whole one',
+    !/ day/.test(kind('HALF', '2026-12-23')), kind('HALF', '2026-12-23'));
+
+  check('and nor is a short leave',
+    !/ day/.test(kind('SHORT', '2026-12-23')), null);
+
+  /* A correction is about one day's clock, not a day being taken off. */
+  check('and a punch correction takes no day of leave',
+    !/ day/.test(kind('PUNCH', '2026-12-21')), null);
+
+  /* A request with nothing usable in its dates says nothing rather than NaN. */
+  check('and a broken date says nothing at all',
+    !/NaN/.test(kind('CL', 'not-a-date', 'not-a-date')), kind('CL', 'not-a-date', 'not-a-date'));
 }
 
 const bad = results.filter(x => !x).length;

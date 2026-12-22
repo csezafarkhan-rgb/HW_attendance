@@ -11230,6 +11230,28 @@ function buildExcelBackup(){
   /* A request is no longer always leave, so the list has to name the kind. */
   /* The part-day sizes, matching what the grid can already mark. */
   function isPartDay(t){ return t === 'HALF' || t === 'SHORT' || t === 'THREEQ'; }
+  /* How long the request is, for the end of the date line.
+
+     The dates were there and the number was not, so anyone reading down the
+     list counted between them in their head - and 18 to 19 is easy where 20
+     to 29 is not. The subject line of the email says it now; this is the same
+     fact in the place the same person looks next.
+
+     Both ends count, so a single day is one and not nought. Quiet where a
+     count would mislead, by the same rule the message keeps: a part day says
+     how much it is in its own name, and a correction takes no day of leave at
+     all. The text is this function's own - no part of it comes from anything
+     anybody typed - so it is safe beside the escaped dates. */
+  function reqDaysTail(req){
+    var t = String((req && req.leaveType) || '');
+    if(isPartDay(t) || t === 'PUNCH') return '';
+    var a = new Date(String(req.dateFrom) + 'T00:00:00Z');
+    var b = new Date(String(req.dateTo || req.dateFrom) + 'T00:00:00Z');
+    if(isNaN(a.getTime()) || isNaN(b.getTime())) return '';
+    var d = Math.round((b - a) / 86400000) + 1;
+    if(d < 1) d = 1;
+    return ' \u00b7 ' + d + (d === 1 ? ' day' : ' days');
+  }
   /* The part days this form offers, which is exactly the ones the office has
      said must be asked for. The card offers the others, and nothing is in
      both lists, because both are read off the one setting. */
@@ -11928,7 +11950,7 @@ function buildExcelBackup(){
       return '<div class="req-card st-'+statusCls+(reqIsArchived(req)?' is-arch':'')+'">'+
         '<div class="req-top">'+
           '<label class="req-pick"><input type="checkbox" class="req-sel" value="'+req.id+'"></label>'+
-          '<div><div class="req-emp">'+escapeHtml(req.empName)+'</div><div class="req-dates">'+escapeHtml(fmtDateRange(req.dateFrom, req.dateTo))+'</div><div class="req-kind"><span class="rk rk-'+(req.leaveType||'CL')+'">'+escapeHtml(reqTypeText(req))+'</span></div></div>'+
+          '<div><div class="req-emp">'+escapeHtml(req.empName)+'</div><div class="req-dates">'+escapeHtml(fmtDateRange(req.dateFrom, req.dateTo))+reqDaysTail(req)+'</div><div class="req-kind"><span class="rk rk-'+(req.leaveType||'CL')+'">'+escapeHtml(reqTypeText(req))+'</span></div></div>'+
           '<span class="req-status '+statusCls+'">'+(REQ_STATUS_LABEL[req.status]||req.status)+'</span>'+
         '</div>'+
         (req.message ? '<div class="req-msg">'+req.message.replace(/</g,'&lt;')+'</div>' : '')+
@@ -12141,7 +12163,7 @@ function buildExcelBackup(){
          one it is talking about rather than to the top of the pile. */
       return '<div class="req-card" data-req-id="'+escapeHtml(req.id)+'">'+
         '<div class="req-top">'+
-          '<div><div class="req-dates">'+escapeHtml(fmtDateRange(req.dateFrom, req.dateTo))+'</div><div class="req-kind"><span class="rk rk-'+(req.leaveType||'CL')+'">'+escapeHtml(reqTypeText(req))+'</span></div></div>'+
+          '<div><div class="req-dates">'+escapeHtml(fmtDateRange(req.dateFrom, req.dateTo))+reqDaysTail(req)+'</div><div class="req-kind"><span class="rk rk-'+(req.leaveType||'CL')+'">'+escapeHtml(reqTypeText(req))+'</span></div></div>'+
           '<span class="req-status '+statusCls+'">'+(REQ_STATUS_LABEL[req.status]||req.status)+'</span>'+
         '</div>'+
         (req.message ? '<div class="req-msg">'+req.message.replace(/</g,'&lt;')+'</div>' : '')+
