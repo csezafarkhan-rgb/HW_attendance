@@ -1577,8 +1577,21 @@ function saidBand(text, opts) {
   const t = String(text == null ? '' : text).trim();
   if (!t) return '';
   const o = opts || {};
-  const cut = o.max ? t.slice(0, o.max) : t;
-  const body = (o.quoted === false) ? esc(cut) : ('&ldquo;' + esc(cut) + '&rdquo;');
+  /* Typed into a textarea, so the line breaks are real and they are kept all
+     the way to the server. HTML is where they died: a newline is whitespace
+     and whitespace collapses, so a reason written as four numbered lines
+     arrived as one long sentence with the numbers buried in it.
+
+     The opening and the footer of these messages already did this. The band
+     holding the thing the message exists to carry did not.
+
+     Escape first and insert the breaks after, so the <br> are the only tags
+     that survive: anything angled in what they wrote is already harmless by
+     the time this runs. Carriage returns are folded in first, or a reason
+     typed on Windows comes out double-spaced. */
+  const cut = (o.max ? t.slice(0, o.max) : t).replace(/\r\n?/g, '\n');
+  const said = esc(cut).replace(/\n/g, '<br>');
+  const body = (o.quoted === false) ? said : ('&ldquo;' + said + '&rdquo;');
   return '<div style="margin:' + (o.margin || '8px 0 0') + ';padding:8px 11px;'
     + 'border-radius:7px;background:#FFF7DF;border-left:3px solid #E8B931;color:' + INK + ';'
     + 'font-size:13px;line-height:1.5;">' + body + '</div>';
@@ -1685,7 +1698,14 @@ function excusedEmail(o) {
       + '<div style="font-size:13.5px;"><b>' + esc(it.name) + '</b>'
       + '<span style="color:' + SOFT + ';"> · ' + esc(fmtDay(it.day)) + '</span></div>'
       + '<div style="font-size:12px;color:' + SOFT + ';margin-top:2px;">'
-      + esc(late) + (it.came ? (' · in ' + esc(clock(it.came))) : '')
+      /* How late is the one figure on this line that is news - the rest is
+         the day restating itself - and it was set in the same grey as the
+         shift times either side of it. The amber the daily card already
+         puts behind a late arrival, so the two messages mark the same fact
+         the same way. */
+      + '<span style="background:#FFF3C4;color:#7A5200;padding:1px 5px;'
+      +   'border-radius:3px;font-weight:bold;">' + esc(late) + '</span>'
+      + (it.came ? (' · in ' + esc(clock(it.came))) : '')
       + (it.shift ? (' · shift ' + esc(it.shift)) : '')
       + (it.changed ? ' · changed from what they said before' : '') + '</div>'
       /* What they wrote is the whole of why this message exists - the rest is

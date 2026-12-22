@@ -236,5 +236,49 @@ check('and the person whose day it is is copied in, as the senders copy them',
 check('the card says the approvers are on these too',
   /and whoever is named against/.test(APP), null);
 
+/* ---- the reason arrives shaped the way it was written ---- */
+
+/* It is typed into a textarea and the breaks survive all the way to the
+   server. HTML is where they died: a newline is whitespace, whitespace
+   collapses, and a reason written as four numbered lines came out as one long
+   sentence with the numbers buried in it. The opening and the footer of this
+   same message already turned newlines into breaks; the band carrying the
+   thing the message exists for did not. */
+(function () {
+  const note = 'Yesterday Night \u2013 Tasks\n1. Extensiv: reconnected it.\n'
+             + '2. Order Import: second batch in.\n3. Tracking: every 15 minutes.';
+  const out = mailer.excusedEmail({
+    orgName: 'AllyConnect Pvt. Ltd.', siteUrl: 'https://example.invalid',
+    items: [{ name: 'Zafar Khan', day: '2026-12-22', late: 76,
+              came: '10:46', shift: '9:30-6:30', note: note }] });
+  const html = String((out && (out.html || out.body)) || '');
+  const band = /border-left:3px solid #E8B931[^>]*>([\s\S]*?)<\/div>/.exec(html);
+
+  check('the reason keeps the lines it was typed on',
+    !!band && (band[1].match(/<br>/g) || []).length === 3, band && band[1]);
+  check('and the numbered points do not run into the line above',
+    /Tasks<br>1\./.test(html), null);
+
+  /* A reason typed on Windows carries \r\n. Folded first, or every line comes
+     out double-spaced. */
+  const win = mailer.excusedEmail({ orgName: 'x',
+    items: [{ name: 'A', day: '2026-12-22', late: 5, note: 'one\r\ntwo' }] });
+  check('and a Windows line ending is one break, not two',
+    /one<br>two/.test(String((win && (win.html || win.body)) || '')), null);
+
+  /* Escaped before the breaks go in, so <br> are the only tags that live. */
+  const bad = mailer.excusedEmail({ orgName: 'x',
+    items: [{ name: 'A', day: '2026-12-22', late: 5, note: '<b>x</b>\nplain' }] });
+  const badHtml = String((bad && (bad.html || bad.body)) || '');
+  check('and what they wrote cannot bring its own tags',
+    /&lt;b&gt;x&lt;\/b&gt;<br>plain/.test(badHtml), null);
+
+  /* How late is the one figure on the line that is news; the shift times
+     either side are the day restating itself. Marked the way the daily card
+     already marks a late arrival, so the two messages agree. */
+  check('how late it was is marked, not murmured',
+    /background:#FFF3C4;[^"]*">1:16 late<\/span>/.test(html), null);
+})();
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
