@@ -360,7 +360,7 @@ const DEFAULT_TEXT = {
      the office wants to see here is which hours, and which they were. */
   shiftChange: {
     subject: 'Shift changed \u00b7 {who} \u00b7 {date}',
-    intro: 'Dear Team,\n\nSomebody has set their own hours for a day. Nothing is being asked of '
+    intro: 'Dear All,\n\nSomebody has set their own hours for a day. Nothing is being asked of '
       + 'you \u2014 it is already on the record, and it is that one day only.',
     footer: 'Best regards,\n{org}'
   },
@@ -369,7 +369,7 @@ const DEFAULT_TEXT = {
      where somebody went and that the day still counts as worked. */
   visitMark: {
     subject: 'Out on a visit \u00b7 {who} \u00b7 {date}',
-    intro: 'Dear Team,\n\nSomebody has marked themselves out on a visit for a day. Nothing is '
+    intro: 'Dear All,\n\nSomebody has marked themselves out on a visit for a day. Nothing is '
       + 'being asked of you \u2014 it is already on the record, and the day is credited as a '
       + 'working day.',
     footer: 'Best regards,\n{org}'
@@ -379,7 +379,7 @@ const DEFAULT_TEXT = {
      wants to see here is how much of the day went and off whose leave. */
   partDay: {
     subject: '{kind} taken \u00b7 {who} \u00b7 {date}',
-    intro: 'Dear Team,\n\nSomebody has taken part of a day off. Nothing is being asked of you '
+    intro: 'Dear All,\n\nSomebody has taken part of a day off. Nothing is being asked of you '
       + '\u2014 a short leave or a half day does not wait for a decision, and the leave is '
       + 'already counted as it reads below.',
     footer: 'Best regards,\n{org}'
@@ -401,14 +401,14 @@ const DEFAULT_TEXT = {
   },
   excused: {
     subject: 'Late excused \u00b7 {who} \u00b7 {date}',
-    intro: 'Dear Team,\n\n{who} has marked their own late arrival as excused and said why. '
+    intro: 'Dear All,\n\n{who} has marked their own late arrival as excused and said why. '
       + 'Nothing is being asked of you \u2014 it is already on the record, and can be '
       + 'changed on the day itself if it is wrong.',
     footer: 'Best regards,\n{org}'
   },
   daily: {
     subject: 'Attendance \u00b7 {date}',
-    intro: 'Dear Team,\n\nPlease find today\u2019s attendance record below.',
+    intro: 'Dear All,\n\nPlease find today\u2019s attendance record below.',
     footer: 'Best regards,\n{org}'
   },
   leave: {
@@ -446,12 +446,12 @@ const DEFAULT_TEXT = {
   },
   month: {
     subject: 'Attendance \u00b7 {month}',
-    intro: 'Dear Team,\n\nPlease find the full attendance record for {month} attached as a spreadsheet.',
+    intro: 'Dear All,\n\nPlease find the full attendance record for {month} attached as a spreadsheet.',
     footer: 'Best regards,\n{org}'
   },
   holiday: {
     subject: 'Holiday \u00b7 {name} \u00b7 {date}',
-    intro: 'Dear Team,\n\nA holiday is coming up. Please plan your work around it.',
+    intro: 'Dear All,\n\nA holiday is coming up. Please plan your work around it.',
     footer: 'Best regards,\n{org}'
   },
   /* What everybody wrote they did. Kept here with the rest so the settings
@@ -459,7 +459,7 @@ const DEFAULT_TEXT = {
      and it can be edited from there. */
   tasks: {
     subject: 'Work done \u00b7 {date}',
-    intro: 'Dear Team,\n\nHere is what the team worked on today.',
+    intro: 'Dear All,\n\nHere is what the team worked on today.',
     footer: 'Best regards,\n{org}'
   }
 };
