@@ -211,7 +211,8 @@ check('a week of holiday leaves it with nothing to point at',
 
 const ROWS = [
   { name: 'Zafar Khan', shift: '9:30-6:30', 'in': '09:36', out: '18:38', dur: '9:02', tot: '9:22',
-    away: '', owed: 465, desk: 415, pct: 89, spans: false, why: '' },
+    away: '', owed: 465, desk: 415, pct: 89, spans: false, why: '',
+    late: 76, excused: true, part: '' },
   { name: 'Aman Gupta', shift: '18:00-3:00', 'in': '18:02', out: '03:04', dur: '9:02', tot: '9:02',
     away: '', owed: 465, desk: 511, pct: 110, spans: false, why: '' },
   { name: 'Himanshu', shift: '10:00-7:00', 'in': '10:03', out: '19:05', dur: '9:02', tot: '9:02',
@@ -220,7 +221,7 @@ const ROWS = [
   { name: 'karan Ahuja', shift: '8:30-5:30', 'in': '', out: '', dur: '',
     away: '', owed: 465, desk: 172, pct: 37, spans: false, why: '' },
   { name: 'Habib', shift: '9:30-6:30', 'in': '09:07', out: '18:38', dur: '9:31', tot: '9:31',
-    away: '', owed: 465, desk: 0, pct: 0, spans: false, why: '' },
+    away: '', owed: 465, desk: 0, pct: 0, spans: false, why: '', late: 23, excused: false },
   { name: 'Keshav Garg', shift: '9:30-6:30', 'in': '00:00', out: '', dur: '',
     away: 'From home', owed: 465, desk: 348, pct: 75, spans: true, why: '' },
   /* Five minutes at the computer on a full day in the office. A real row, and
@@ -255,13 +256,15 @@ const html = (function () {
      sandbox threw, which reads as the whole file crashing rather than as a
      check that failed. The continuation lines all end in a quote, so the
      first line-ending semicolon is the end of the statement. */
-  ['DESK_BAR_W', 'DESK_COLS', 'DESK_LABELS', 'DESK_HEAD', 'DESK_HEAD_INK']
+  ['DESK_BAR_W', 'DESK_COLS', 'DESK_LABELS', 'DESK_HEAD', 'DESK_HEAD_INK',
+   'DESK_OPEN_BG', 'DESK_OKAY_BG', 'KIND_NAME']
     .forEach(k => {
       const m = new RegExp('const ' + k + ' = ([\\s\\S]*?);$', 'm').exec(MAIL);
       if (!m) throw new Error('the block no longer defines ' + k);
       vm.runInContext('const ' + k + ' = ' + m[1] + ';', ctx);
     });
-  ['deskBand', 'deskClock', 'deskSlotMin', 'deskDayBlock']
+  ['deskBand', 'deskClock', 'deskSlotMin', 'kindName', 'deskPill',
+     'deskMarkSaid', 'deskDayBlock']
     .forEach(n => vm.runInContext(grab(MAIL, n), ctx));
   M = ctx;
   return ctx.deskDayBlock({ dateLabel: "Mon, 7 Dec' 2026", rows: ROWS, note: '3 more are hidden.' });
@@ -623,7 +626,8 @@ check('and nothing at all is drawn for an empty block',
     const ctx = { console, Math, String, Number, esc: s => s, INK: '#1B2330', SOFT: '#5B6675',
                   LINE: '#E6EBF4', DESK_TRACK: '#C3CEDE', minsSaid: m => '' + m, clock: t => t };
     vm.createContext(ctx);
-    ['deskBand', 'deskClock', 'deskSlotMin', 'deskDayBlock']
+    ['deskBand', 'deskClock', 'deskSlotMin', 'kindName', 'deskPill',
+     'deskMarkSaid', 'deskDayBlock']
       .forEach(n => vm.runInContext(grab(MAIL, n), ctx));
     return ctx.deskDayBlock({ rows: [] }) === '' && ctx.deskDayBlock(null) === '';
   })(), 'empty');
@@ -661,3 +665,75 @@ check('each copy of the reckoning points at the other',
 const bad = results.filter(x => !x).length;
 console.log('\n' + (results.length - bad) + '/' + results.length + ' passed');
 process.exit(bad ? 1 : 0);
+
+/* ------------------------------------------------- the day's own marks */
+
+/* The whole point of the mark: "6:11 of 7:45" is a shortfall on its face,
+   and the row has to be able to say the man was let in late for a reason. */
+check('an excused late is named, measured and marked as answered for',
+  /1:16 late/.test(html) && /, excused/.test(html), null);
+
+check('a lateness nobody has answered for says so without the word',
+  /0:23 late/.test(html) && !/0:23 late<\/span><span[^>]*>, excused/.test(html), null);
+
+/* Amber is this message's colour for a thing still standing, blue for one
+   that has been accounted for. The block must not invent a third. */
+check('the two marks wear the colours the message already uses',
+  (() => {
+    const open = M.deskMarkSaid({ late: 23, excused: false });
+    const okay = M.deskMarkSaid({ late: 76, excused: true });
+    return open.indexOf(M.DESK_OPEN_BG) >= 0 && open.indexOf(M.DESK_OKAY_BG) < 0
+        && okay.indexOf(M.DESK_OKAY_BG) >= 0 && okay.indexOf(M.DESK_OPEN_BG) < 0;
+  })(), null);
+
+/* h:mm, because every other span on the row is h:mm. */
+check('a lateness is clocked the way the rest of the row is',
+  M.deskMarkSaid({ late: 76, excused: false }).indexOf('1:16 late') >= 0, null);
+
+/* The half day is why the owed figure is smaller; a row that hides it makes
+   the smaller figure look like a smaller effort. */
+check('a part day is named on the row in the words the leave mail uses',
+  (() => {
+    const one = M.deskDayBlock({ dateLabel: 'x', rows: [{ name: 'A', shift: '9:30-6:30',
+      'in': '09:31', out: '13:35', dur: '4:04', tot: '4:04', away: '', owed: 232,
+      desk: 220, pct: 95, spans: false, why: '', late: 0, part: 'HALF' }] });
+    return /Half day/.test(one);
+  })(), null);
+
+check('short leave and three-quarter days are named too',
+  M.deskMarkSaid({ part: 'SHORT' }).indexOf('Short leave') >= 0
+  && M.deskMarkSaid({ part: 'THREEQ' }).indexOf('Three-quarter day') >= 0, null);
+
+/* A row with nothing to declare must look exactly as it did before. */
+check('a plain row carries no mark at all',
+  M.deskMarkSaid({ late: 0, part: '', excused: false }) === ''
+  && M.deskMarkSaid({}) === '', null);
+
+/* Both facts on one row, separated the way the message separates anything. */
+check('a late half day says both, divided by the usual dot',
+  (() => {
+    const s = M.deskMarkSaid({ late: 30, excused: false, part: 'HALF' });
+    return s.indexOf('0:30 late') >= 0 && s.indexOf('Half day') >= 0
+        && (s.split('\u00b7').length - 1) === 2;
+  })(), null);
+
+/* The mark belongs to the figure, not to the note under it: appended after
+   the night-shift line it would have been pushed onto a line of its own. */
+check('the mark sits with the figure, ahead of the two-dates note',
+  (() => {
+    const one = M.deskDayBlock({ dateLabel: 'x', rows: [Object.assign({}, ROWS[0],
+      { spans: true, late: 76, excused: true })] });
+    const mark = one.indexOf('1:16 late');
+    const note = one.indexOf('read across two dates');
+    return mark > 0 && note > 0 && mark < note;
+  })(), null);
+
+/* A row that has no reading still has a day behind it, and the reason it has
+   no reading is not the same fact as the half day it was. */
+check('a row with no figure can still carry its mark',
+  (() => {
+    const one = M.deskDayBlock({ dateLabel: 'x', rows: [{ name: 'A', shift: '9:30-6:30',
+      'in': '09:40', out: '', dur: '', tot: '', away: '', owed: 0, desk: 0, pct: 0,
+      spans: false, why: 'no reading for this day', late: 15, excused: false }] });
+    return one.indexOf('0:15 late') >= 0;
+  })(), null);

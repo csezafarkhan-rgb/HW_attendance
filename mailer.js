@@ -871,6 +871,42 @@ function deskSlotMin(s) {
   else if (ap === 'AM') h = h % 12;
   return h * 60 + (+m[2]);                            // no AM/PM: already 24-hour
 }
+/* What the day itself says about the row, next to the figure it explains.
+
+   The share is a measurement and says nothing about why: a row reading
+   "6:11 of 7:45" is a shortfall on its face, and the office then has to go
+   and remember that the man was let in late for a reason, or that the day
+   was only ever half a day. Both facts are already on the record - the mark
+   on the late arrival, the half day that reduced the 7:45 in the first
+   place - so the row carries them and the figure stops being an accusation.
+
+   The colours are the ones this message already spends on exactly these
+   facts, rather than a second scheme invented for the block: amber for a
+   lateness nobody has answered for, blue where it has been accounted for.
+   A part day is blue for the same reason an excused late is - it was agreed,
+   and it is the thing that made the owed figure smaller. */
+const DESK_OPEN_BG = '#FFF3C4', DESK_OPEN_INK = '#7A5200';
+const DESK_OKAY_BG = '#DCE8FB', DESK_OKAY_INK = '#143862';
+function deskPill(bg, ink, words) {
+  return '<span style="background:' + bg + ';color:' + ink + ';padding:1px 5px;'
+    + 'border-radius:3px;font-weight:bold;">' + esc(words) + '</span>';
+}
+function deskMarkSaid(r) {
+  const bits = [];
+  /* h:mm, not "1 hr 16 min": this block reports every other span as h:mm and
+     a lateness written the other way would be the one figure on the row that
+     has to be read differently. */
+  if (r && r.late > 0) {
+    bits.push(r.excused
+      ? (deskPill(DESK_OKAY_BG, DESK_OKAY_INK, deskClock(r.late) + ' late')
+         + '<span style="color:' + DESK_OKAY_INK + ';">, excused</span>')
+      : deskPill(DESK_OPEN_BG, DESK_OPEN_INK, deskClock(r.late) + ' late'));
+  }
+  if (r && r.part) bits.push(deskPill(DESK_OKAY_BG, DESK_OKAY_INK, kindName(r.part)));
+  if (!bits.length) return '';
+  const dot = '<span style="color:' + SOFT + ';"> \u00b7 </span>';
+  return dot + bits.join(dot);
+}
 function deskDayBlock(o) {
   const rows = (o && o.rows) || [];
   if (!rows.length) return '';
@@ -967,6 +1003,7 @@ function deskDayBlock(o) {
         + '</tr></table>';
       last = '<b>' + esc(deskClock(r.desk)) + '</b> <span style="color:' + SOFT + ';">of '
         + esc(deskClock(r.owed)) + '</span>'
+        + deskMarkSaid(r)
         + (r.spans ? '<div style="margin-top:2px;font-size:10px;color:' + SOFT + ';">'
             + 'one night of work, read across two dates</div>' : '');
     } else {
@@ -983,7 +1020,7 @@ function deskDayBlock(o) {
       last = '<span style="color:#8891A0;">' + esc(r.why || 'no reading for this day')
         + ((r.desk > 0 && !(r.owed > 0))
             ? (' \u00b7 ' + esc(deskClock(r.desk)) + ' at the computer') : '')
-        + '</span>';
+        + '</span>' + deskMarkSaid(r);
     }
     return '<tr>'
       + '<td style="' + td + 'padding-left:9px;padding-right:8px;white-space:nowrap;"><b>'

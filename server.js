@@ -3549,7 +3549,8 @@ function deskLastWorkingDay(c, names, day) {
 async function deskYesterday(orgId, day, names) {
   const kv = await sharedKeys(orgId, ['deskTime', 'shiftAssignments', 'dayShifts', 'overrides',
                                       'halfDays', 'officialLeaves', 'satPolicy', 'empNames',
-                                      'lunchBreakMin', 'break1Min', 'break2Min']);
+                                      'lunchBreakMin', 'break1Min', 'break2Min',
+                                      'lateExcuses', 'lateThresholdMin']);
   const store = parseJson(kv.deskTime) || {};
   if (!Object.keys(store).length) return null;
   const num = (v, dflt) => { const n = parseInt(v, 10); return isFinite(n) && n >= 0 ? n : dflt; };
@@ -3564,6 +3565,20 @@ async function deskYesterday(orgId, day, names) {
   const on = deskLastWorkingDay(c, names, day);
   if (!on) return null;
   const shown = parseJson(kv.empNames) || {};
+  /* Read exactly as the day's own card reads it, and from the same two keys,
+     so the one message cannot call an arrival late in one block and excused
+     in another. An excuse still waiting on the office excuses nothing yet,
+     and neither does somebody writing down that they were late: both leave
+     the minutes standing. */
+  const allExcuses = parseJson(kv.lateExcuses) || {};
+  const threshold = Number(parseJson(kv.lateThresholdMin))
+                  || Number(kv.lateThresholdMin) || 10;
+  const excusedOn = function (key) {
+    const v = allExcuses[key];
+    if (!v) return false;
+    if (typeof v === 'object' && (v.pending === true || v.kind === 'late')) return false;
+    return true;
+  };
   const recs = await pool.query(
     'SELECT employee, data FROM records WHERE org_id = $1 AND day = $2', [orgId, on]);
   const byEmp = {};
@@ -3577,13 +3592,26 @@ async function deskYesterday(orgId, day, names) {
     const sh = c.dayShifts[n + '|' + on] || shiftFor(c.assignments, n, on) || '9:30-6:30';
     const ov = c.overrides[n + '|' + on];
     const off = deskOffWhy(c, n, on);
+    const key = n + '|' + on;
+    const away = ov && ov.cat === 'LEAVE' ? 'Leave'
+               : ov && ov.cat === 'WFH' ? 'From home'
+               : ov && ov.cat === 'VISIT' ? 'Visit' : '';
+    /* Measured against the slot they were on that day, which is the same
+       shift the owed figure was worked out from. A day spent at home or at
+       a customer has no door to be late through. */
+    const start = shiftStartMin(sh);
+    const came = hhmmToMinutes(rec['in']);
+    const lateBy = (!away && came != null && start != null && (came - start) > threshold)
+                   ? (came - start) : 0;
+    /* The half day is why the 7:45 is not 7:45 - deskOwedOf has already taken
+       it off. Saying so on the row is what stops the smaller figure looking
+       like a smaller effort. */
+    const part = (c.halfDays[key] && c.halfDays[key].kind) || '';
     return { name: shown[n] || n, emp: n, shift: deskShiftSaid(sh),
              'in': rec['in'] || '', out: (rec.out && rec.out !== '-') ? rec.out : '',
              dur: deskDaySaid(rec, deskShiftOf(c, n, on).overnight),
              tot: deskSpanSaid(rec),
-             away: ov && ov.cat === 'LEAVE' ? 'Leave'
-                 : ov && ov.cat === 'WFH' ? 'From home'
-                 : ov && ov.cat === 'VISIT' ? 'Visit' : '',
+             away: away,
              owed: owed || 0,
              /* A share cannot be worked out when nothing was owed, so there
                 is no share to read the minutes off. DeskTime still saw what
@@ -3597,6 +3625,9 @@ async function deskYesterday(orgId, day, names) {
              pct: share ? share.pct : 0,
              spans: share ? !!share.spans : false,
              off: off,
+             late: lateBy,
+             excused: lateBy > 0 ? excusedOn(key) : false,
+             part: part,
              why: share ? '' : ((seen && seen.said) ? seen.said : off) };
     /* Somebody whose Saturday is their own is kept, and says so. The filter
        asked only whether the day wanted something of them or they had given
