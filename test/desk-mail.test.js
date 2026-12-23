@@ -662,10 +662,6 @@ check('each copy of the reckoning points at the other',
   /src\/attendance\.html - deskSeen, deskOwedMinutes/.test(SRV)
   && /test\/desk-mail\.test\.js/.test(SRV), 'signpost');
 
-const bad = results.filter(x => !x).length;
-console.log('\n' + (results.length - bad) + '/' + results.length + ' passed');
-process.exit(bad ? 1 : 0);
-
 /* ------------------------------------------------- the day's own marks */
 
 /* The whole point of the mark: "6:11 of 7:45" is a shortfall on its face,
@@ -674,20 +670,33 @@ check('an excused late is named, measured and marked as answered for',
   /1:16 late/.test(html) && /, excused/.test(html), null);
 
 check('a lateness nobody has answered for says so without the word',
-  /0:23 late/.test(html) && !/0:23 late<\/span><span[^>]*>, excused/.test(html), null);
+  /23 min late/.test(html) && !/23 min late<\/span><span[^>]*>, excused/.test(html), null);
 
 /* Amber is this message's colour for a thing still standing, blue for one
    that has been accounted for. The block must not invent a third. */
 check('the two marks wear the colours the message already uses',
   (() => {
+    /* The pair the day's own card at the top of the message already spends
+       on a late arrival: amber for one still standing, blue for one answered
+       for. Asserted against that card's own markup as well, so the block
+       cannot quietly drift onto a scheme of its own. */
+    const AMBER = '#FFF3C4', BLUE = '#DCE8FB';
+    const cardKeepsThem = /background:#FFF3C4;color:#7A5200/.test(MAIL)
+                       && /background:#DCE8FB;color:#143862/.test(MAIL);
     const open = M.deskMarkSaid({ late: 23, excused: false });
     const okay = M.deskMarkSaid({ late: 76, excused: true });
-    return open.indexOf(M.DESK_OPEN_BG) >= 0 && open.indexOf(M.DESK_OKAY_BG) < 0
-        && okay.indexOf(M.DESK_OKAY_BG) >= 0 && okay.indexOf(M.DESK_OPEN_BG) < 0;
+    return cardKeepsThem
+        && open.indexOf(AMBER) >= 0 && open.indexOf(BLUE) < 0
+        && okay.indexOf(BLUE) >= 0 && okay.indexOf(AMBER) < 0;
   })(), null);
 
-/* h:mm, because every other span on the row is h:mm. */
-check('a lateness is clocked the way the rest of the row is',
+/* The wording the message already uses for a lateness, so the two blocks
+   cannot call the same number two different things. */
+check('a lateness under the hour is said in minutes, not as a clock',
+  M.deskMarkSaid({ late: 11, excused: false }).indexOf('11 min late') >= 0
+  && M.deskMarkSaid({ late: 11, excused: false }).indexOf('0:11') < 0, null);
+
+check('and over the hour it turns into hours and minutes',
   M.deskMarkSaid({ late: 76, excused: false }).indexOf('1:16 late') >= 0, null);
 
 /* The half day is why the owed figure is smaller; a row that hides it makes
@@ -713,7 +722,7 @@ check('a plain row carries no mark at all',
 check('a late half day says both, divided by the usual dot',
   (() => {
     const s = M.deskMarkSaid({ late: 30, excused: false, part: 'HALF' });
-    return s.indexOf('0:30 late') >= 0 && s.indexOf('Half day') >= 0
+    return s.indexOf('30 min late') >= 0 && s.indexOf('Half day') >= 0
         && (s.split('\u00b7').length - 1) === 2;
   })(), null);
 
@@ -735,5 +744,9 @@ check('a row with no figure can still carry its mark',
     const one = M.deskDayBlock({ dateLabel: 'x', rows: [{ name: 'A', shift: '9:30-6:30',
       'in': '09:40', out: '', dur: '', tot: '', away: '', owed: 0, desk: 0, pct: 0,
       spans: false, why: 'no reading for this day', late: 15, excused: false }] });
-    return one.indexOf('0:15 late') >= 0;
+    return one.indexOf('15 min late') >= 0;
   })(), null);
+
+const bad = results.filter(x => !x).length;
+console.log('\n' + (results.length - bad) + '/' + results.length + ' passed');
+process.exit(bad ? 1 : 0);

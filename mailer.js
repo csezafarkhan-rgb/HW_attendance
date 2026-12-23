@@ -893,14 +893,18 @@ function deskPill(bg, ink, words) {
 }
 function deskMarkSaid(r) {
   const bits = [];
-  /* h:mm, not "1 hr 16 min": this block reports every other span as h:mm and
-     a lateness written the other way would be the one figure on the row that
-     has to be read differently. */
+  /* minsSaid, which is what the day's own card at the top of this message
+     already says: "11 min" under the hour and "1:16" over it. The figure was
+     clocked as h:mm at first, for a column that reads every other span that
+     way - but it is not in that column, it is in a sentence at the end of the
+     row, and "0:11 late" is not how anybody says eleven minutes. Worse, the
+     same message was then calling the same fact two different things in two
+     blocks. One wording, and it is the one already in use. */
   if (r && r.late > 0) {
     bits.push(r.excused
-      ? (deskPill(DESK_OKAY_BG, DESK_OKAY_INK, deskClock(r.late) + ' late')
+      ? (deskPill(DESK_OKAY_BG, DESK_OKAY_INK, minsSaid(r.late) + ' late')
          + '<span style="color:' + DESK_OKAY_INK + ';">, excused</span>')
-      : deskPill(DESK_OPEN_BG, DESK_OPEN_INK, deskClock(r.late) + ' late'));
+      : deskPill(DESK_OPEN_BG, DESK_OPEN_INK, minsSaid(r.late) + ' late'));
   }
   if (r && r.part) bits.push(deskPill(DESK_OKAY_BG, DESK_OKAY_INK, kindName(r.part)));
   if (!bits.length) return '';
