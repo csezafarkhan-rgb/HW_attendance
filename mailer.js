@@ -1769,6 +1769,27 @@ function excusedEmail(o) {
   };
 }
 
+/* Who gave the answer, picked out of the line that carries it.
+
+   "Approved by karan Ahuja" was one even run of small grey text, and the one
+   word in it anybody goes looking for - which person said yes - read exactly
+   like the label in front of it. A decision is somebody's, and the person
+   being told has every reason to want the name to find itself.
+
+   Green for a yes and red for a no, which is what the card is already edged
+   with two lines above: the mark is not announcing the decision a second
+   time, it is agreeing with the one already on screen. The green pair is the
+   one the first approver's band in requestCard already uses. */
+const DEC_YES_BG = '#EAF6EE', DEC_YES_INK = '#137A3B';
+const DEC_NO_BG = '#FDECEA', DEC_NO_INK = '#B3261E';
+/* whoLabel returns escaped HTML and must not be escaped again. */
+function decidedBySaid(who, names, yes) {
+  const label = whoLabel(who, names);
+  if (!label) return '';
+  return ' by <span style="background:' + (yes ? DEC_YES_BG : DEC_NO_BG)
+    + ';color:' + (yes ? DEC_YES_INK : DEC_NO_INK)
+    + ';padding:1px 6px;border-radius:3px;font-weight:700;">' + label + '</span>';
+}
 /* What the person who asked is told once it is settled. Approved or not, the
    answer is short and carries the dates it was about. */
 function decisionEmail(o) {
@@ -1794,7 +1815,7 @@ function decisionEmail(o) {
     + ';border-radius:10px;padding:12px 14px;margin:0 0 10px;">'
     + '<div style="font-size:11.5px;color:' + SOFT + ';margin-bottom:4px;">'
     +   (yes ? 'Approved' : 'Not approved')
-    +   (r.approvedBy ? (' by ' + whoLabel(r.approvedBy, o.names)) : '') + '</div>'
+    +   (r.approvedBy ? decidedBySaid(r.approvedBy, o.names, yes) : '') + '</div>'
     + '<div style="font-weight:700;">' + esc(kindName(r.leaveType)) + (r.half ? (' \u00b7 ' + esc(r.half)) : '') + '</div>'
     + '<div style="color:' + SOFT + ';font-size:13px;margin-top:2px;">' + esc(dateRange(r.dateFrom, r.dateTo)) + '</div>'
     /* And the times, so the answer says what went onto the record rather than

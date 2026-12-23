@@ -16,6 +16,9 @@ const path = require('path');
 const REPO = path.join(__dirname, '..');
 const mailer = require(path.join(REPO, 'mailer.js'));
 const SRV = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');
+/* The mailer's own source, so a colour can be checked as being the one
+   already in use rather than merely the one expected here. */
+const MAIL = fs.readFileSync(path.join(REPO, 'mailer.js'), 'utf8');
 
 let pass = 0, fail = 0;
 function check(what, ok, got) {
@@ -31,10 +34,23 @@ const REQ = {
 };
 const decided = (req, names) => mailer.decisionEmail({
   orgName: 'AllyConnect Pvt. Ltd.', req, decision: 'approved', names }).html;
-/* The whole line, so a change to either half is caught. */
+/* The whole line, so a change to either half is caught.
+
+   Read to the end of the line and then stripped of its tags, rather than
+   read up to the first tag: the name is wrapped in a mark of its own now,
+   and a reader that stopped at '<' would have reported the line as the
+   bare word "Approved" and called every check below a failure - for a
+   change that did nothing to the words. */
 const line = html => {
-  const m = /(Approved|Not approved)[^<]*/.exec(html.replace(/\s+/g, ' '));
-  return m ? m[0].trim() : '';
+  const m = /(Approved|Not approved)[\s\S]*?<\/div>/.exec(html.replace(/\s+/g, ' '));
+  return m ? m[0].replace(/<[^>]*>/g, '').trim() : '';
+};
+const refused = (req, names) => mailer.decisionEmail({
+  orgName: 'AllyConnect Pvt. Ltd.', req, decision: 'rejected', names }).html;
+/* The mark around the name, if there is one. */
+const mark = html => {
+  const m = /(Approved|Not approved) by <span style="([^"]*)"/.exec(html);
+  return m ? m[2] : '';
 };
 
 check('the approver is named, with the sign-in beside the name',
@@ -89,6 +105,41 @@ check('from the accounts that can still sign in',
    a request matters more than the name on it. */
 check('and a lookup that fails costs the name, not the message',
   /\} catch \(e\) \{ return \{\}; \}/.test(SRV), null);
+
+
+/* ------------------------------------------- and the name is picked out */
+
+/* The one word anybody goes looking for in that line is which person said
+   yes, and it used to read exactly like the label in front of it. */
+check('the name carries a mark of its own, not the label in front of it',
+  /background:/.test(mark(decided({ ...REQ, approvedBy: 'nitish@homeweavers.net' }, NAMES))),
+  mark(decided({ ...REQ, approvedBy: 'nitish@homeweavers.net' }, NAMES)));
+
+/* Agreeing with the edge of the card two lines above, not announcing the
+   decision a second time in a colour of its own. */
+check('a yes is green and a no is red, as the card already is',
+  mark(decided({ ...REQ, approvedBy: 'nitish@homeweavers.net' }, NAMES)).indexOf('#137A3B') >= 0
+  && mark(refused({ ...REQ, approvedBy: 'nitish@homeweavers.net' }, NAMES)).indexOf('#B3261E') >= 0,
+  [mark(decided({ ...REQ, approvedBy: 'nitish@homeweavers.net' }, NAMES)),
+   mark(refused({ ...REQ, approvedBy: 'nitish@homeweavers.net' }, NAMES))]);
+
+/* The green is the one the first approver's band already uses, rather than a
+   second green invented for this line. */
+check('the yes wears the green the message already spends on an approval',
+  MAIL.indexOf('#EAF6EE') >= 0
+  && mark(decided({ ...REQ, approvedBy: 'nitish@homeweavers.net' }, NAMES)).indexOf('#EAF6EE') >= 0,
+  null);
+
+/* Nobody recorded is still not "by " with a coloured box after it. */
+check('a decision with no approver grows no empty mark',
+  decided({ ...REQ, approvedBy: '' }, NAMES).indexOf('#EAF6EE') === -1, null);
+
+/* The mark wraps the name; it must not become a way in for one. */
+check('a name inside the mark is still escaped',
+  (() => {
+    const h = decided({ ...REQ, approvedBy: 'x@y.z' }, { 'x@y.z': '<b>Bold</b>' });
+    return h.indexOf('<b>Bold</b>') === -1 && h.indexOf('&lt;b&gt;Bold') >= 0;
+  })(), null);
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
