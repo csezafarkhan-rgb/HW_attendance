@@ -360,7 +360,7 @@ const DEFAULT_TEXT = {
      the office wants to see here is which hours, and which they were. */
   shiftChange: {
     subject: 'Shift changed \u00b7 {who} \u00b7 {date}',
-    intro: 'Hello,\n\nSomebody has set their own hours for a day. Nothing is being asked of '
+    intro: 'Dear Team,\n\nSomebody has set their own hours for a day. Nothing is being asked of '
       + 'you \u2014 it is already on the record, and it is that one day only.',
     footer: 'Best regards,\n{org}'
   },
@@ -369,7 +369,7 @@ const DEFAULT_TEXT = {
      where somebody went and that the day still counts as worked. */
   visitMark: {
     subject: 'Out on a visit \u00b7 {who} \u00b7 {date}',
-    intro: 'Hello,\n\nSomebody has marked themselves out on a visit for a day. Nothing is '
+    intro: 'Dear Team,\n\nSomebody has marked themselves out on a visit for a day. Nothing is '
       + 'being asked of you \u2014 it is already on the record, and the day is credited as a '
       + 'working day.',
     footer: 'Best regards,\n{org}'
@@ -379,7 +379,7 @@ const DEFAULT_TEXT = {
      wants to see here is how much of the day went and off whose leave. */
   partDay: {
     subject: '{kind} taken \u00b7 {who} \u00b7 {date}',
-    intro: 'Hello,\n\nSomebody has taken part of a day off. Nothing is being asked of you '
+    intro: 'Dear Team,\n\nSomebody has taken part of a day off. Nothing is being asked of you '
       + '\u2014 a short leave or a half day does not wait for a decision, and the leave is '
       + 'already counted as it reads below.',
     footer: 'Best regards,\n{org}'
@@ -401,25 +401,25 @@ const DEFAULT_TEXT = {
   },
   excused: {
     subject: 'Late excused \u00b7 {who} \u00b7 {date}',
-    intro: 'Hello,\n\n{who} has marked their own late arrival as excused and said why. '
+    intro: 'Dear Team,\n\n{who} has marked their own late arrival as excused and said why. '
       + 'Nothing is being asked of you \u2014 it is already on the record, and can be '
       + 'changed on the day itself if it is wrong.',
     footer: 'Best regards,\n{org}'
   },
   daily: {
     subject: 'Attendance \u00b7 {date}',
-    intro: 'Hello,\n\nPlease find today\u2019s attendance record below.',
+    intro: 'Dear Team,\n\nPlease find today\u2019s attendance record below.',
     footer: 'Best regards,\n{org}'
   },
   leave: {
-    firstIntro: 'Hello {approver},\n\nA leave request is waiting for your word before it goes to the '
+    firstIntro: 'Dear {approver},\n\nA leave request is waiting for your word before it goes to the '
       + 'management for final approval. Approve or reject it from the buttons below.',
     subject: 'Leave \u00b7 {n} waiting for a decision',
     /* Greeted by name, because one set of words goes to several different
        people - leave is gathered by whoever may decide it, a message each -
        and the first thing any of them looks for is that it is addressed to
        them. {approver} is whoever this copy is going to. */
-    intro: 'Hello {approver},\n\nThe leave below is waiting for a decision. Approve or reject it from the buttons \u2014 each asks once before it does anything.',
+    intro: 'Dear {approver},\n\nThe leave below is waiting for a decision. Approve or reject it from the buttons \u2014 each asks once before it does anything.',
     footer: 'Best regards,\n{org}'
   },
   /* A correction asks for a reading on the clock to be put right. It takes no
@@ -427,7 +427,7 @@ const DEFAULT_TEXT = {
      those things, and says instead the one thing it is for. */
   punch: {
     subject: 'Punch correction \u00b7 {name} \u00b7 {dates}',
-    intro: 'Hello {approver},\n\nThe time below was missed on the record and is waiting '
+    intro: 'Dear {approver},\n\nThe time below was missed on the record and is waiting '
       + 'for a decision. Approving it writes the times shown onto that day; no leave is '
       + 'taken and no balance changes. Approve or reject it from the buttons \u2014 each '
       + 'asks once before it does anything.',
@@ -435,23 +435,23 @@ const DEFAULT_TEXT = {
   },
   decision: {
     subject: 'Your {kind} \u00b7 {dates} \u00b7 {decision}',
-    introYes: 'Hello {name},\n\nYour leave has been approved. The days below are on the record.',
-    introNo: 'Hello {name},\n\nYour leave was not approved. Please speak to your manager if that is not what you expected.',
+    introYes: 'Dear {name},\n\nYour leave has been approved. The days below are on the record.',
+    introNo: 'Dear {name},\n\nYour leave was not approved. Please speak to your manager if that is not what you expected.',
     /* The same answer, for a request that took no day. */
-    introPunchYes: 'Hello {name},\n\nYour punch correction has been approved. The times below '
+    introPunchYes: 'Dear {name},\n\nYour punch correction has been approved. The times below '
       + 'are now on your record for that day.',
-    introPunchNo: 'Hello {name},\n\nYour punch correction was not approved, so the day stands as '
+    introPunchNo: 'Dear {name},\n\nYour punch correction was not approved, so the day stands as '
       + 'it was. Please speak to your manager if that is not what you expected.',
     footer: 'Best regards,\n{org}'
   },
   month: {
     subject: 'Attendance \u00b7 {month}',
-    intro: 'Hello,\n\nPlease find the full attendance record for {month} attached as a spreadsheet.',
+    intro: 'Dear Team,\n\nPlease find the full attendance record for {month} attached as a spreadsheet.',
     footer: 'Best regards,\n{org}'
   },
   holiday: {
     subject: 'Holiday \u00b7 {name} \u00b7 {date}',
-    intro: 'Hello,\n\nA holiday is coming up. Please plan your work around it.',
+    intro: 'Dear Team,\n\nA holiday is coming up. Please plan your work around it.',
     footer: 'Best regards,\n{org}'
   },
   /* What everybody wrote they did. Kept here with the rest so the settings
@@ -459,7 +459,7 @@ const DEFAULT_TEXT = {
      and it can be edited from there. */
   tasks: {
     subject: 'Work done \u00b7 {date}',
-    intro: 'Hello,\n\nHere is what the team worked on today.',
+    intro: 'Dear Team,\n\nHere is what the team worked on today.',
     footer: 'Best regards,\n{org}'
   }
 };
@@ -2124,7 +2124,7 @@ function passwordEmail(o) {
   const who = o.name && o.name !== 'Admin' ? o.name : '';
   const body = [];
   body.push('<div style="margin:0 0 14px;font-size:13.5px;line-height:1.55;">'
-    + (who ? ('Hello ' + esc(who) + ',<br><br>') : '')
+    + (who ? ('Dear ' + esc(who) + ',<br><br>') : '')
     + (invite
         ? ('An account has been made for you on the ' + esc(o.orgName || 'Attendance') + ' dashboard, '
            + 'signed in with <b>' + esc(o.email) + '</b>. Choose a password and it is yours.')

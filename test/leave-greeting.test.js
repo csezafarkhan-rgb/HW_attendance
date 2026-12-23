@@ -193,7 +193,7 @@ const INTRO = 'Hello {approver},\n\nThe leave below is waiting for a decision.';
     /* The wording it comes with uses it, so a company that never edits the box
        still gets a greeting with a name in it. */
     check('the wording it comes with uses it',
-      /intro: 'Hello \{approver\},/.test(fs.readFileSync(path.join(REPO, 'mailer.js'), 'utf8')),
+      /intro: 'Dear \{approver\},/.test(fs.readFileSync(path.join(REPO, 'mailer.js'), 'utf8')),
       null);
 
     /* ---- and whose name the greeting carries ----
