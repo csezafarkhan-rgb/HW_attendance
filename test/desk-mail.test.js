@@ -669,8 +669,13 @@ check('each copy of the reckoning points at the other',
 check('an excused late is named, measured and marked as answered for',
   /1:16 late/.test(html) && /, excused/.test(html), null);
 
+/* Split across two elements, the pill's right padding stood between the
+   word and its comma and the row read "1:16 late , excused". */
+check('and the comma sits against the word, not across a tag boundary',
+  /1:16 late, excused/.test(M.deskMarkSaid({ late: 76, excused: true })), null);
+
 check('a lateness nobody has answered for says so without the word',
-  /23 min late/.test(html) && !/23 min late<\/span><span[^>]*>, excused/.test(html), null);
+  /23 min late/.test(html) && !/23 min late, excused/.test(html), null);
 
 /* Amber is this message's colour for a thing still standing, blue for one
    that has been accounted for. The block must not invent a third. */

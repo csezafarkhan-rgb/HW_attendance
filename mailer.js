@@ -901,9 +901,11 @@ function deskMarkSaid(r) {
      same message was then calling the same fact two different things in two
      blocks. One wording, and it is the one already in use. */
   if (r && r.late > 0) {
+    /* The comma belongs to the words, so it lives inside the mark. Split
+       across a pill and a tail after it, the pill's own right padding stood
+       between them and the row read "1:16 late , excused". */
     bits.push(r.excused
-      ? (deskPill(DESK_OKAY_BG, DESK_OKAY_INK, minsSaid(r.late) + ' late')
-         + '<span style="color:' + DESK_OKAY_INK + ';">, excused</span>')
+      ? deskPill(DESK_OKAY_BG, DESK_OKAY_INK, minsSaid(r.late) + ' late, excused')
       : deskPill(DESK_OPEN_BG, DESK_OPEN_INK, minsSaid(r.late) + ' late'));
   }
   if (r && r.part) bits.push(deskPill(DESK_OKAY_BG, DESK_OKAY_INK, kindName(r.part)));
